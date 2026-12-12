@@ -1,0 +1,253 @@
+/* ==========================================================================
+   desk.css — 整理台：四步导航 + 规则卡 + TOML 编辑 + 执行摘要
+   ========================================================================== */
+
+.desk {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 40px;
+  height: 100%;
+  min-height: 0;
+  padding: 32px 4px 0;
+}
+
+/* ---------------- 步骤导航 ---------------- */
+.desk-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-right: 1px solid var(--hairline-soft);
+  margin-right: -20px;
+  padding-right: 20px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.desk-step {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 0 10px 12px;
+  background: none;
+  border: 0;
+  border-left: 1px solid transparent;
+  color: var(--ash);
+  text-align: left;
+  font-family: var(--font-text);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  transition: color var(--dur-fast) var(--ease-entrance),
+    border-color var(--dur-fast) var(--ease-entrance);
+}
+
+.desk-step:hover {
+  color: var(--bone);
+}
+
+.desk-step.is-active {
+  color: var(--bone);
+  border-left-color: var(--albumen);
+}
+
+.step-no {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ash);
+}
+
+.desk-step.is-active .step-no {
+  color: var(--albumen);
+}
+
+/* ---------------- 内容区 ---------------- */
+.desk-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 32px;
+  padding-right: 4px;
+}
+
+.desk-panel {
+  display: none;
+}
+
+.desk-panel.is-active {
+  display: block;
+  animation: view-in var(--dur-base) var(--ease-entrance);
+}
+
+/* 面板内的纵向间距 */
+.desk-panel > .panel + .panel {
+  margin-top: 16px;
+}
+
+/* ---------------- 规则卡 ---------------- */
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.toml-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rule {
+  padding: 20px var(--pad-tight);
+  background: var(--soot);
+  border: 1px solid var(--hairline);
+  transition: border-color var(--dur-fast) var(--ease-entrance);
+}
+
+.rule:hover {
+  border-color: rgba(236, 228, 214, 0.22);
+}
+
+.rule.disabled {
+  opacity: 0.55;
+}
+
+.rule.disabled .rule-name {
+  color: var(--ash);
+}
+
+.rule-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.drag {
+  padding: 2px 4px;
+  color: var(--ash);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  cursor: grab;
+  user-select: none;
+}
+
+.drag:active {
+  cursor: grabbing;
+}
+
+.rule-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--bone);
+}
+
+.prio-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ash);
+}
+
+.rule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 16px;
+}
+
+.rule-grid .full {
+  grid-column: 1 / -1;
+}
+
+.rule-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dragging {
+  opacity: 0.4;
+}
+
+.drop-target {
+  border-color: var(--albumen);
+}
+
+/* ---------------- TOML 编辑器 ---------------- */
+.toml {
+  width: 100%;
+  min-height: 240px;
+  padding: 16px;
+  background: var(--letterbox);
+  border: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--bone);
+  resize: vertical;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* ---------------- 执行摘要 ---------------- */
+.run-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 16px 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--ash);
+}
+
+.run-summary b {
+  color: var(--bone);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+/* ---------------- 窄窗：步骤导航横置 ---------------- */
+@media (max-width: 900px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 2px 0;
+  }
+
+  .desk-rail {
+    flex-direction: row;
+    gap: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+    margin-right: 0;
+    padding: 0 0 8px;
+    overflow-x: auto;
+  }
+
+  .desk-step {
+    padding: 6px 0;
+    border-left: 0;
+    border-bottom: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .desk-step.is-active {
+    border-left-color: transparent;
+    border-bottom-color: var(--albumen);
+  }
+}

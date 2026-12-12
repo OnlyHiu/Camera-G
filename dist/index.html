@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <script>
+      // 首帧之前应用主题，避免从深色闪到浅色
+      try {
+        var t = localStorage.getItem('camerag.theme');
+        if (t) document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Camera G — 本地相册</title>
+    <link rel="stylesheet" href="styles/tokens.css" />
+    <link rel="stylesheet" href="styles/themes.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/hud.css" />
+    <link rel="stylesheet" href="styles/panels.css" />
+    <link rel="stylesheet" href="styles/gallery.css" />
+    <link rel="stylesheet" href="styles/viewer.css" />
+    <link rel="stylesheet" href="styles/editor.css" />
+    <link rel="stylesheet" href="styles/desk.css" />
+  </head>
+  <body>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="frame" aria-hidden="true"></div>
+
+    <div class="shell">
+      <header class="hud-top">
+        <div class="brand">
+          <span class="brand-mark">Camera G</span>
+          <span class="brand-sub label label-lat">Local Archive</span>
+        </div>
+
+        <nav class="nav" id="nav">
+          <button class="nav-item is-active" data-view="gallery">相册</button>
+          <button class="nav-item" data-view="albums">相册集</button>
+          <button class="nav-item" data-view="import">导入</button>
+          <button class="nav-item" data-view="desk">整理台</button>
+          <button class="nav-item" data-view="settings">设置</button>
+        </nav>
+
+        <div class="top-right">
+          <div class="counter" aria-live="polite">
+            <span id="hudCount">0</span>
+            <span class="counter-label">项</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="stage" id="stage">
+        <!-- ================= 相册（时间流） ================= -->
+        <section class="view view--flush is-active" data-view="gallery" id="view-gallery">
+          <div class="gallery-shell">
+            <header class="gallery-bar">
+              <div class="gallery-title">
+                <span class="label label-lat" id="galleryKicker">Timeline</span>
+                <span class="gallery-name" id="galleryName">全部照片</span>
+              </div>
+              <div class="chips" id="filterChips"></div>
+              <div class="gallery-tools">
+                <input
+                  class="search"
+                  id="gallerySearch"
+                  type="search"
+                  placeholder="搜索 文件名 / 相机 / 月份"
+                />
+                <div class="density" id="densityGroup" role="group" aria-label="密度">
+                  <button data-density="compact">密</button>
+                  <button data-density="normal" class="is-active">中</button>
+                  <button data-density="large">疏</button>
+                </div>
+              </div>
+            </header>
+
+            <div class="gallery-scroll" id="galleryScroll">
+              <div class="tl" id="timeline"></div>
+              <div class="gallery-empty hidden" id="galleryEmpty">
+                <p class="label label-lat empty-kicker" id="galleryEmptyKicker">Timeline</p>
+                <h1 class="empty-title" id="galleryEmptyTitle">尚无照片</h1>
+                <p class="empty-body" id="galleryEmptyBody"></p>
+                <button class="pill pill-primary" id="galleryEmptyAction">去整理台导入</button>
+              </div>
+            </div>
+
+            <div class="year-index hidden" id="yearIndex"></div>
+
+            <div class="selbar hidden" id="selbar">
+              <span class="sel-count" id="selCount">已选 0 项</span>
+              <div class="sel-actions">
+                <button class="pill pill--xs" data-act="fav">收藏</button>
+                <button class="pill pill--xs" data-act="album">加入相册</button>
+                <button class="pill pill--xs" data-act="reveal">定位文件</button>
+                <button class="pill pill--xs" data-act="clear">取消</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 相册集 ================= -->
+        <section class="view" data-view="albums" id="view-albums">
+          <div class="albums-head">
+            <div class="gallery-title">
+              <span class="label label-lat">Collections</span>
+              <span class="gallery-name">相册集</span>
+            </div>
+            <button class="pill" id="albumsNew">新建相册</button>
+          </div>
+          <div class="smart-grid" id="smartGrid"></div>
+          <div class="albums-grid" id="albumsGrid"></div>
+        </section>
+
+        <!-- ================= 导入 ================= -->
+        <section class="view" data-view="import" id="view-import">
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">导入文件夹</h2>
+              <p class="panel-sub">
+                把一个或多个文件夹加入相册索引。只读取元数据，不改动、不移动任何文件；
+                归档请到「整理台」。
+              </p>
+            </header>
+
+            <div class="import-list" id="importList"></div>
+
+            <div class="form-row form-row--between">
+              <label class="check"><input type="checkbox" id="importRecursive" checked /><span>递归子目录</span></label>
+              <div class="form-actions">
+                <button class="pill" id="btnImportAdd">添加文件夹</button>
+                <button class="pill pill-primary" id="btnImportStart">开始导入</button>
+              </div>
+            </div>
+
+            <div class="progress hidden" id="importProgressCard">
+              <div class="progress-head">
+                <span id="importProgressText">准备中…</span>
+                <span class="progress-pct" id="importProgressPct">0%</span>
+              </div>
+              <div class="bar"><div class="bar-fill" id="importBar"></div></div>
+            </div>
+
+            <p class="panel-note" id="importSummary"></p>
+          </div>
+        </section>
+
+        <!-- ================= 整理台 ================= -->
+        <section class="view view--flush" data-view="desk" id="view-desk">
+          <div class="desk">
+            <nav class="desk-rail" id="deskRail">
+              <button class="desk-step is-active" data-step="import">
+                <span class="step-no">01</span><span class="step-name">源目录</span>
+              </button>
+              <button class="desk-step" data-step="rules">
+                <span class="step-no">02</span><span class="step-name">策略</span>
+              </button>
+              <button class="desk-step" data-step="plan">
+                <span class="step-no">03</span><span class="step-name">计划</span>
+              </button>
+              <button class="desk-step" data-step="run">
+                <span class="step-no">04</span><span class="step-name">执行</span>
+              </button>
+            </nav>
+
+            <div class="desk-body" id="deskBody">
+              <!-- ---------- 01 导入 ---------- -->
+              <section class="desk-panel is-active" data-step="import">
+                <div class="panel">
+                  <header class="panel-head">
+                    <h2 class="panel-title">整理源目录</h2>
+                    <p class="panel-sub">
+                      整理台用自己的源目录工作，与「导入」页的文件夹列表各自独立。
+                      扫描会顺便把元数据写入相册索引；移动 / 复制仍由下面的计划与执行完成。
+                    </p>
+                  </header>
+
+                  <div class="form-row">
+                    <label class="field grow">
+                      <span>源文件夹</span>
+                      <input type="text" id="sourcePath" readonly placeholder="选择要整理的文件夹" />
+                    </label>
+                    <button class="pill" id="pickSource">选择</button>
+                  </div>
+
+                  <div class="form-row">
+                    <label class="field grow">
+                      <span>目标根目录</span>
+                      <input type="text" id="targetPath" readonly placeholder="整理后的输出目录" />
+                    </label>
+                    <button class="pill" id="pickTarget">选择</button>
+                  </div>
+
+                  <div class="form-row form-row--between">
+                    <div class="checks">
+                      <label class="check"><input type="checkbox" id="recursive" checked /><span>递归子目录</span></label>
+                      <label class="check"><input type="checkbox" id="showThumbs" checked /><span>显示缩略图</span></label>
+                    </div>
+                    <div class="form-actions">
+                      <button class="pill pill-primary" id="btnScan">开始扫描</button>
+                      <button class="pill" id="btnToPreview" disabled>生成预览</button>
+                    </div>
+                  </div>
+
+                  <div class="progress hidden" id="scanProgressCard">
+                    <div class="progress-head">
+                      <span id="scanProgressText">扫描中…</span>
+                      <span class="progress-pct" id="scanProgressPct">0%</span>
+                    </div>
+                    <div class="bar"><div class="bar-fill" id="scanBar"></div></div>
+                  </div>
+                </div>
+
+                <div class="stats hidden" id="scanStats"></div>
+
+                <div class="panel">
+                  <div class="list-head">
+                    <h3 class="list-title">文件列表 <span class="list-count" id="fileCount"></span></h3>
+                    <input type="search" class="search" id="fileFilter" placeholder="按文件名 / 相机 / 目录过滤" />
+                  </div>
+                  <div class="list-note hidden" id="fileNote"></div>
+                  <div class="table-wrap">
+                    <table id="fileTable">
+                      <thead>
+                        <tr>
+                          <th class="c-thumb"></th>
+                          <th>文件名</th>
+                          <th>拍摄时间</th>
+                          <th class="c-date">时间来源</th>
+                          <th>相机</th>
+                          <th class="c-size">大小</th>
+                          <th>所在目录</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fileBody">
+                        <tr class="empty"><td colspan="7">尚未扫描</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ---------- 02 策略 ---------- -->
+              <section class="desk-panel" data-step="rules">
+                <div class="panel">
+                  <header class="panel-head">
+                    <h2 class="panel-title">归档策略</h2>
+                    <p class="panel-sub">
+                      按优先级从小到大匹配，命中第一条即生效。拖动卡片可调整顺序，顺序会自动重编为 1..n。
+                    </p>
+                  </header>
+                  <div class="form-row form-row--between">
+                    <div class="form-actions">
+                      <button class="pill pill-primary" id="btnAddRule">新增规则</button>
+                      <button class="pill" id="btnSaveRules">保存</button>
+                      <button class="pill" id="btnImportRules">导入 TOML</button>
+                      <button class="pill" id="btnExportRules">导出 TOML</button>
+                      <button class="pill" id="btnResetRules">恢复默认</button>
+                    </div>
+                    <span class="label label--path" id="rulesPath"></span>
+                  </div>
+                </div>
+
+                <div class="rule-list" id="ruleList"></div>
+
+                <div class="panel">
+                  <details>
+                    <summary>模板变量</summary>
+                    <table class="vars">
+                      <tbody id="varBody"></tbody>
+                    </table>
+                  </details>
+                  <details>
+                    <summary>高级：直接编辑 rules.toml</summary>
+                    <textarea id="tomlEditor" class="toml" spellcheck="false"></textarea>
+                    <div class="toml-actions">
+                      <button class="pill" id="btnApplyToml">应用 TOML</button>
+                    </div>
+                  </details>
+                </div>
+              </section>
+
+              <!-- ---------- 03 计划 ---------- -->
+              <section class="desk-panel" data-step="plan">
+                <div class="panel">
+                  <header class="panel-head">
+                    <h2 class="panel-title">整理计划</h2>
+                    <p class="panel-sub">
+                      先算「源文件 → 目标路径」的对照，确认无误再执行。
+                      重名自动追加 <code>-1</code>、<code>-2</code>，不覆盖任何已有文件。
+                    </p>
+                  </header>
+
+                  <div class="form-row form-row--between">
+                    <label class="field">
+                      <span>操作模式</span>
+                      <select id="opMode">
+                        <option value="Move">移动（Move）</option>
+                        <option value="Copy">复制（Copy）</option>
+                        <option value="Hardlink">硬链接（Hardlink）</option>
+                      </select>
+                    </label>
+                    <div class="form-actions">
+                      <button class="pill" id="btnPreview">重新计算</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="stats hidden" id="previewStats"></div>
+
+                <div class="panel">
+                  <div class="list-head">
+                    <h3 class="list-title">移动计划 <span class="list-count" id="previewCount"></span></h3>
+                    <input type="search" class="search" id="previewFilter" placeholder="过滤目标路径 / 规则" />
+                  </div>
+                  <div class="table-wrap">
+                    <table id="previewTable">
+                      <thead>
+                        <tr>
+                          <th>源文件</th>
+                          <th class="arrow">→</th>
+                          <th>目标路径</th>
+                          <th>命中规则</th>
+                          <th class="c-act">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody id="previewBody">
+                        <tr class="empty"><td colspan="5">请先扫描目录并生成预览</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ---------- 04 执行 ---------- -->
+              <section class="desk-panel" data-step="run">
+                <div class="panel">
+                  <header class="panel-head">
+                    <h2 class="panel-title">执行</h2>
+                    <p class="panel-sub">
+                      执行前会确认撤销日志可写；执行时二次校验目标位置，绝不覆盖已有文件。整批操作可一键撤销。
+                    </p>
+                  </header>
+
+                  <div class="run-summary" id="runSummary"></div>
+
+                  <div class="run-actions">
+                    <button class="pill pill-primary" id="btnExecute" disabled>执行整理</button>
+                    <button class="pill" id="btnUndo" disabled>撤销上一次</button>
+                  </div>
+
+                  <div class="progress hidden" id="execProgressCard">
+                    <div class="progress-head">
+                      <span id="execProgressText">执行中…</span>
+                      <span class="progress-pct" id="execProgressPct">0%</span>
+                    </div>
+                    <div class="bar"><div class="bar-fill" id="execBar"></div></div>
+                  </div>
+                </div>
+
+                <div class="panel">
+                  <div class="list-head">
+                    <h3 class="list-title">撤销历史</h3>
+                  </div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>批次</th>
+                          <th>时间</th>
+                          <th>模式</th>
+                          <th class="c-act">文件数</th>
+                        </tr>
+                      </thead>
+                      <tbody id="undoBody">
+                        <tr class="empty"><td colspan="4">暂无记录</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 设置 ================= -->
+        <section class="view" data-view="settings" id="view-settings">
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">外观</h2>
+              <p class="panel-sub">
+                四套界面风格，来自四份样式表；只换颜色与字体，功能与布局不变。选择后立即生效并记住。
+              </p>
+            </header>
+            <div class="theme-grid" id="themeGrid"></div>
+          </div>
+
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">相册库</h2>
+              <p class="panel-sub">整理台扫描过的目录会出现在这里。移除只删除索引，不会动任何文件。</p>
+            </header>
+            <div class="roots" id="rootsList"></div>
+          </div>
+
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">缓存</h2>
+              <p class="panel-sub">缩略图按内容指纹缓存：文件移动或改名后仍然命中，不必重算。</p>
+            </header>
+            <div class="run-summary" id="cacheSummary"></div>
+            <div class="form-actions u-mt-24">
+              <button class="pill" id="btnGcThumbs">清理到 2 GB 以内</button>
+              <button class="pill" id="btnClearCache">清空缩略图缓存</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">行为</h2>
+              <p class="panel-sub">这些开关会同时作为导入页的默认值。</p>
+            </header>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="setRecursive" /><span>默认递归扫描子目录</span></label>
+              <label class="check"><input type="checkbox" id="setThumbs" /><span>默认显示缩略图</span></label>
+            </div>
+            <div class="form-actions u-mt-24">
+              <button class="pill pill-primary" id="btnSaveSettings">保存设置</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <header class="panel-head">
+              <h2 class="panel-title">关于</h2>
+              <p class="panel-sub">完全离线运行：无遥测、无网络请求，所有数据仅保存在本机。</p>
+            </header>
+            <dl class="meta-list">
+              <div><dt>产品</dt><dd>Camera G · 纯本地相册</dd></div>
+              <div><dt>版本</dt><dd id="aboutVersion">-</dd></div>
+              <div><dt>数据目录</dt><dd><code id="dataDir">-</code></dd></div>
+              <div><dt>索引文件</dt><dd><code id="aboutCatalog">-</code></dd></div>
+              <div><dt>缩略图目录</dt><dd><code id="aboutThumbs">-</code></dd></div>
+              <div><dt>策略文件</dt><dd><code id="aboutRulesPath">-</code></dd></div>
+            </dl>
+          </div>
+        </section>
+        <!-- ================= 编辑 ================= -->
+        <section class="view view--flush" data-view="editor" id="view-editor">
+          <div class="editor">
+            <header class="editor-top">
+              <button class="pill" id="editorBack">返回</button>
+              <span class="editor-name" id="editorName"></span>
+              <span class="label label-lat" id="editorState"></span>
+              <div class="spacer"></div>
+              <button class="pill" id="editorUndo" disabled>撤销</button>
+              <button class="pill" id="editorRedo" disabled>重做</button>
+              <button class="pill" id="editorReset">重置</button>
+              <label class="check"><input type="checkbox" id="editorHold" /><span>按住看原图</span></label>
+              <button class="pill pill-primary" id="editorExport">导出副本</button>
+            </header>
+
+            <div class="editor-body">
+              <nav class="editor-tools" id="editorTools"></nav>
+
+              <div class="editor-stage" id="editorStage">
+                <img class="editor-original hidden" id="editorOriginal" alt="" />
+                <canvas class="editor-canvas" id="editorCanvas"></canvas>
+                <div class="editor-crop hidden" id="editorCrop"></div>
+                <div class="editor-slider hidden" id="editorSlider"></div>
+                <p class="editor-hint label" id="editorHint"></p>
+              </div>
+
+              <aside class="editor-panel">
+                <div class="editor-tabs" id="editorTabs"></div>
+                <div class="editor-panels" id="editorPanels"></div>
+                <div class="editor-exportbar">
+                  <select id="editorFormat">
+                    <option value="jpg">JPEG</option>
+                    <option value="png">PNG</option>
+                  </select>
+                  <input type="number" id="editorQuality" min="40" max="100" value="92" title="JPEG 质量" />
+                  <input type="text" id="editorDir" readonly placeholder="与原图同目录" />
+                  <button class="pill" id="editorPickDir">目录</button>
+                </div>
+              </aside>
+            </div>
+
+            <footer class="editor-bottom">
+              <span class="label label-lat" id="editorDims"></span>
+              <span class="spacer"></span>
+              <span class="label label-lat" id="editorCompareLabel">对比关闭</span>
+            </footer>
+          </div>
+        </section>
+
+      </main>
+
+      <footer class="hud-bottom">
+        <div class="hud-ctx">
+          <span class="dot dot--idle" id="ctxDot"></span>
+          <span id="ctxText">相册 · 等待索引</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- 确认模态框 -->
+    <div class="modal hidden" id="confirmModal">
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <h3 class="modal-title" id="confirmTitle">确认执行</h3>
+        <div class="modal-body" id="confirmBody"></div>
+        <div class="modal-foot">
+          <button class="pill" id="confirmCancel">取消</button>
+          <button class="pill pill-primary" id="confirmOk">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+
+    <!-- 全屏查看器 -->
+    <div class="viewer hidden" id="viewer">
+      <div class="viewer-stage" id="viewerStage">
+        <img class="viewer-img" id="viewerImg" alt="" />
+        <video class="viewer-video hidden" id="viewerVideo" controls playsinline></video>
+        <div class="viewer-hint hidden" id="viewerHint"></div>
+      </div>
+
+      <div class="viewer-top">
+        <button class="pill" id="viewerClose">关闭</button>
+        <span class="label label-lat" id="viewerPos"></span>
+        <div class="spacer"></div>
+        <button class="pill" id="viewerPrev">上一张</button>
+        <button class="pill" id="viewerNext">下一张</button>
+        <button class="pill" id="viewerCurves">色彩</button>
+        <button class="pill hidden" id="viewerShot">截取画面</button>
+        <button class="pill pill-primary" id="viewerEdit">编辑</button>
+        <button class="pill" id="viewerFav">收藏</button>
+        <button class="pill" id="viewerReveal">定位文件</button>
+        <button class="pill" id="viewerOpen">用系统打开</button>
+      </div>
+
+      <div class="viewer-caption">
+        <p class="label label-lat" id="viewerKicker"></p>
+        <h2 class="viewer-title" id="viewerTitle"></h2>
+        <dl class="viewer-meta" id="viewerMeta"></dl>
+        <p class="viewer-path" id="viewerPath"></p>
+        <div class="viewer-curves" id="viewerCurvesPanel">
+          <canvas id="viewerHistogram"></canvas>
+          <p class="curve-readout label" id="viewerCurveReadout">移动鼠标查看亮度与 RGB 计数</p>
+        </div>
+      </div>
+
+      <div class="viewer-strip" id="viewerStrip"></div>
+    </div>
+
+    <!-- 加载幕布 -->
+    <div class="loader" id="loader">
+      <div class="shutter shutter--top"></div>
+      <div class="shutter shutter--bottom"></div>
+      <div class="loader-mark">
+        <span class="loader-word">Camera G</span>
+        <span class="loader-sub label label-lat">Local Archive</span>
+      </div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

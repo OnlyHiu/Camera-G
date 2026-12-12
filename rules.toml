@@ -1,0 +1,47 @@
+# PhotoSorter 默认策略配置
+#
+# 匹配流程：按 priority 升序遍历，第一条 enabled 且命中的规则生效。
+# 字段说明：
+#   name       规则名（报告中用于归类）
+#   enabled    是否启用
+#   priority   数值越小优先级越高
+#   matchMode  extension | filenameContains | filenamePrefix | cameraContains | any
+#   pattern    匹配内容；extension 模式为逗号分隔的扩展名列表
+#   targetRoot 目标根目录（相对输出根目录，可留空）
+#   template   目标相对路径模板
+
+[[rule]]
+name = "截图归档"
+enabled = true
+priority = 1
+matchMode = "filenameContains"
+pattern = "screenshot,截图,screen shot"
+targetRoot = ""
+template = "{Y}/{YM}/截图/{Y}{M}{D}-{filename}"
+
+[[rule]]
+name = "视频归档"
+enabled = true
+priority = 2
+matchMode = "extension"
+pattern = "mp4,mov,m4v,avi,mkv,webm,3gp,wmv,flv,mpg,mpeg,mts,m2ts"
+targetRoot = ""
+template = "{Y}/{YM}/视频/{filename}"
+
+[[rule]]
+name = "视频与动态图片"
+enabled = true
+priority = 3
+matchMode = "extension"
+pattern = "gif,webp,avif,heic,heif"
+targetRoot = ""
+template = "{Y}/{YM}/动图/{filename}"
+
+[[rule]]
+name = "按年月归档"
+enabled = true
+priority = 9
+matchMode = "any"
+pattern = ""
+targetRoot = ""
+template = "{Y}/{YM}/{filename}"

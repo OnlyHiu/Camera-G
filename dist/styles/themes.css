@@ -1,0 +1,175 @@
+/* ==========================================================================
+   themes.css — 四套界面主题
+   dark    《样式表.txt》  深色展厅（默认）
+   stone   《样式表2.txt》 暖石日光
+   garden  《样式表3.txt》 桉树晨光
+   tea     《样式表4.txt》 纸张与黏土
+   ========================================================================== */
+
+[data-theme='stone'] {
+  color-scheme: light;
+  --void: #f5f3ef;
+  --soot: #ffffff;
+  --frame: #e6e0d6;
+  --bone: #1c1917;
+  --ash: #78716c;
+  --hairline: rgba(28, 25, 23, 0.14);
+  --hairline-soft: rgba(28, 25, 23, 0.06);
+  --albumen: #d95d39;
+  --accent-soft: #f8e3dc;
+  --letterbox: #000000;
+  --scrim: rgba(28, 25, 23, 0.46);
+  --crop-shade: rgba(28, 25, 23, 0.46);
+  --shadow-card: 0 14px 40px rgba(28, 25, 23, 0.12);
+  --radius-card: 20px;
+  --radius-sm: 14px;
+  --font-display: 'Fraunces', Georgia, 'Noto Serif SC', 'Songti SC', serif;
+  --font-text: 'Plus Jakarta Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+}
+
+[data-theme='garden'] {
+  color-scheme: light;
+  --void: #ddede6;
+  --soot: #fffdf4;
+  --frame: #cfe2d8;
+  --bone: #1f342b;
+  --ash: #526c59;
+  --hairline: rgba(31, 52, 43, 0.16);
+  --hairline-soft: rgba(31, 52, 43, 0.07);
+  --albumen: #6f8f58;
+  --accent-soft: #e7f0da;
+  --letterbox: #000000;
+  --scrim: rgba(31, 52, 43, 0.38);
+  --crop-shade: rgba(31, 52, 43, 0.42);
+  --shadow-card: 0 14px 40px rgba(31, 52, 43, 0.14);
+  --radius-card: 18px;
+  --radius-sm: 12px;
+  --font-display: 'Fraunces', Georgia, 'Noto Serif SC', 'Songti SC', serif;
+  --font-text: 'DM Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, 'Sarasa Mono SC', monospace;
+}
+
+[data-theme='tea'] {
+  color-scheme: light;
+  --void: #f4edde;
+  --soot: #eae0c9;
+  --frame: #d9ccb0;
+  --bone: #2f2a22;
+  --ash: #8b8171;
+  --hairline: rgba(47, 42, 34, 0.18);
+  --hairline-soft: rgba(47, 42, 34, 0.07);
+  --albumen: #b26840;
+  --accent-soft: #f2dfcf;
+  --letterbox: #000000;
+  --scrim: rgba(47, 42, 34, 0.4);
+  --crop-shade: rgba(47, 42, 34, 0.42);
+  --shadow-card: 0 12px 34px rgba(47, 42, 34, 0.14);
+  --radius-card: 10px;
+  --radius-sm: 8px;
+  --font-display: 'Lora', Georgia, 'Noto Serif SC', 'Songti SC', serif;
+  --font-text: 'Alegreya Sans', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, monospace;
+}
+
+/* 浅色主题下图片/面板的细节：阴影收敛一些 */
+[data-theme='stone'] .panel,
+[data-theme='garden'] .panel,
+[data-theme='tea'] .panel {
+  background: transparent;
+}
+
+[data-theme] .tile {
+  border-radius: var(--radius-sm);
+}
+
+[data-theme] .tile img {
+  border-radius: var(--radius-sm);
+}
+
+[data-theme] .album-card,
+[data-theme] .preset-card,
+[data-theme] .rule-card,
+[data-theme] .theme-card {
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+[data-theme] .modal-box,
+[data-theme] .crop-bar,
+[data-theme] .editor-exportbar {
+  border-radius: var(--radius-card);
+}
+
+[data-theme] .toast,
+[data-theme] .selbar {
+  border-radius: var(--radius-card);
+}
+
+/* ---------------- 设置页主题卡 ---------------- */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.theme-card {
+  appearance: none;
+  border: 1px solid var(--hairline);
+  background: var(--soot);
+  color: var(--bone);
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast), transform var(--dur-fast);
+}
+
+.theme-card:hover {
+  transform: translateY(-1px);
+}
+
+.theme-card.is-active {
+  border-color: var(--albumen);
+}
+
+.theme-swatch {
+  display: flex;
+  height: 46px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.theme-swatch i {
+  flex: 1 1 0;
+}
+
+.theme-meta {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.theme-name {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--bone);
+  text-transform: uppercase;
+}
+
+.theme-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ash);
+}
+
+.theme-card.is-active .theme-name {
+  color: var(--albumen);
+}
+
+@media (max-width: 1100px) {
+  .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,68 @@
+/* ==========================================================================
+   tokens.css — 设计标记（唯一真相源）
+   色彩 / 字体 / 间距 / 动效，全部来自《样式表.txt》。
+   任何组件不得硬编码颜色与圆角。
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* --- 色彩 --- */
+  --void: #0b0a09;
+  --soot: #15130f;
+  --frame: #2a241d;
+  --bone: #ece4d6;
+  --ash: #8f877a;
+  --hairline: rgba(236, 228, 214, 0.14);
+  --hairline-soft: rgba(236, 228, 214, 0.06);
+  --albumen: #c99a5b;
+  --letterbox: #000000;
+  --accent-soft: #f4eee3;
+  --scrim: rgba(0, 0, 0, 0.76);
+  /* 图片上的角标（时长 / RAW / PANO）固定用深底浅字，不跟随主题文字色 */
+  --badge-bg: rgba(0, 0, 0, 0.82);
+  --badge-ink: #ece4d6;
+  --crop-shade: rgba(11, 10, 9, 0.62);
+  --shadow-card: 0 12px 40px rgba(0, 0, 0, 0.5);
+
+  /* --- 间距与形状 --- */
+  --inset: 28px;
+  --pad: 40px;
+  --pad-tight: 24px;
+  --rhythm: 8px;
+  --radius: 0;
+  --radius-card: 0;
+  --radius-sm: 0;
+
+  /* --- 字体 ---
+     自托管字体在本机不可用（离线），按同风格回退：
+     Cormorant Garamond → Georgia（拉丁）/ Noto Serif SC（中文衬线）
+     Hanken Grotesk     → Segoe UI / Noto Sans SC
+     IBM Plex Mono      → Cascadia Mono / Consolas
+     落地字体文件后，只需替换每条 font-family 的首位。 */
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", "Noto Serif SC",
+    "Songti SC", serif;
+  --font-text: "Hanken Grotesk", "Segoe UI", "Helvetica Neue", "Noto Sans SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, "Sarasa Mono SC", monospace;
+
+  --label-size: 11px;
+  --track: 0.16em;
+  --track-cjk: 0.08em;
+
+  /* --- 动效 --- */
+  --ease-entrance: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-panel: cubic-bezier(0.7, 0, 0.2, 1);
+  --dur-fast: 0.18s;
+  --dur-base: 0.3s;
+  --dur-panel: 0.5s;
+  --dur-shutter: 0.9s;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --inset: 18px;
+    --pad: 24px;
+    --pad-tight: 18px;
+  }
+}

@@ -1,0 +1,554 @@
+/* ==========================================================================
+   gallery.css — 时间流外壳、工具条、等高行、瓦片、选择条、相册集
+   ========================================================================== */
+
+.gallery-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0 4px;
+}
+
+/* ---------------- 工具条 ---------------- */
+.gallery-bar {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+
+.gallery-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 132px;
+}
+
+.gallery-name {
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--bone);
+  white-space: nowrap;
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 240px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ash);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: var(--track-cjk);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-entrance);
+}
+
+.chip:hover {
+  color: var(--bone);
+}
+
+.chip.is-active {
+  color: var(--bone);
+}
+
+.chip.is-active::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-right: 7px;
+  vertical-align: 2px;
+  background: var(--albumen);
+}
+
+.gallery-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gallery-tools .search {
+  width: 250px;
+}
+
+.density {
+  display: flex;
+  border: 1px solid var(--hairline);
+}
+
+.density button {
+  width: 26px;
+  height: 24px;
+  border: 0;
+  background: none;
+  color: var(--ash);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.density button + button {
+  border-left: 1px solid var(--hairline);
+}
+
+.density button.is-active {
+  color: var(--bone);
+  background: rgba(236, 228, 214, 0.06);
+}
+
+/* ---------------- 滚动区 ---------------- */
+.gallery-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-right: 22px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: auto;
+}
+
+.tl {
+  position: relative;
+  padding-bottom: 32px;
+}
+
+.tl-spacer {
+  width: 100%;
+  pointer-events: none;
+}
+
+/* ---------------- 吸顶月头 ---------------- */
+.tl-month {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  height: 66px;
+  padding: 16px 2px 12px;
+  background: linear-gradient(var(--void) 82%, rgba(11, 10, 9, 0));
+}
+
+.tl-month-title {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--bone);
+}
+
+.tl-year {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ash);
+}
+
+.tl-month-count {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ash);
+  white-space: nowrap;
+}
+
+/* ---------------- 日期小标题（月份内部再分天） ---------------- */
+.tl-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 12px 2px 6px;
+  color: var(--ash);
+}
+
+.tl-day-num {
+  min-width: 22px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--bone);
+}
+
+.tl-day-week {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--ash);
+  white-space: nowrap;
+}
+
+.tl-day-line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--hairline-soft);
+  align-self: center;
+}
+
+.tl-day-count {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--ash);
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* ---------------- 行与瓦片 ---------------- */
+.tl-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tile {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 2px;
+  background: var(--frame);
+  overflow: hidden;
+  cursor: pointer;
+  transition: filter var(--dur-fast) var(--ease-entrance);
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 画框比例统一，竖图在框内自适应留白，不再裁切 */
+  object-fit: contain;
+  background: var(--soot);
+}
+
+.tile:hover {
+  filter: brightness(0.86);
+}
+
+.tile.is-selected {
+  outline: 1px solid var(--bone);
+  outline-offset: -1px;
+}
+
+.tile .badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  background: var(--badge-bg);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--badge-ink);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.tile .fav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 4px;
+  height: 4px;
+  background: var(--albumen);
+  pointer-events: none;
+}
+
+.tile .fail {
+  position: absolute;
+  inset: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--soot);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--ash);
+}
+
+.tile .fail-device {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+
+/* ---------------- 年份索引 ---------------- */
+.year-index {
+  position: absolute;
+  top: 46%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 5;
+}
+
+.year-index button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ash);
+  opacity: 0.55;
+  transition: color var(--dur-fast), opacity var(--dur-fast);
+}
+
+.year-index button:hover,
+.year-index button.is-active {
+  color: var(--bone);
+  opacity: 1;
+}
+
+.year-index button.is-active::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: 2px;
+  background: var(--albumen);
+}
+
+/* ---------------- 选择条 ---------------- */
+.selbar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 8px 8px 18px;
+  background: var(--soot);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-card);
+}
+
+.sel-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--bone);
+  white-space: nowrap;
+}
+
+.sel-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---------------- 空状态（在滚动区内居中） ---------------- */
+.gallery-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 16px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 0 24px 40px;
+}
+
+/* ---------------- 相册集 ---------------- */
+.albums-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0 20px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.smart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 20px 0 28px;
+}
+
+.albums-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.album-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  text-align: left;
+  background: var(--soot);
+  border: 1px solid var(--hairline);
+  transition: border-color var(--dur-fast) var(--ease-entrance);
+}
+
+.album-card:hover {
+  border-color: rgba(236, 228, 214, 0.28);
+}
+
+.album-card--smart {
+  gap: 6px;
+  padding: 18px 20px;
+  cursor: pointer;
+}
+
+.album-name {
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--bone);
+}
+
+.album-hint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--ash);
+}
+
+.album-cover {
+  display: block;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: var(--frame);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.album-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.album-cover-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.album-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+.album-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ash);
+}
+
+/* ---------------- 选择 / 提示对话框 ---------------- */
+.choose-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 46vh;
+  overflow: auto;
+  margin: 8px 0 4px;
+}
+
+.choose-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 2px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hairline-soft);
+  color: var(--bone);
+  font-size: 13px;
+  text-align: left;
+}
+
+.choose-item:hover {
+  background: rgba(236, 228, 214, 0.04);
+}
+
+.choose-meta {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ash);
+}
+
+.modal-box .field {
+  margin-bottom: 4px;
+}
+
+/* ---------------- 窄窗 ---------------- */
+@media (max-width: 900px) {
+  .gallery-bar {
+    gap: 12px;
+    padding: 10px 0;
+  }
+
+  .gallery-scroll {
+    margin-right: 0;
+  }
+
+  .gallery-tools .search {
+    width: 100%;
+  }
+
+  .gallery-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .tl-row {
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+
+  .tl-month-title {
+    font-size: 21px;
+  }
+
+  .year-index {
+    display: none;
+  }
+
+  .selbar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

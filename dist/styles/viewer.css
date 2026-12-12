@@ -1,0 +1,312 @@
+/* viewer.css — 全屏查看器：左侧图像 + 右侧信息/色彩，底部胶片条 */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  /* 不要在这里加 backdrop-filter：整屏模糊会让 WebView2 每帧重算整个背景。 */
+  background: var(--void);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  grid-template-rows: auto minmax(0, 1fr) 112px;
+  animation: fade-in var(--dur-base) var(--ease-entrance);
+}
+
+.viewer.hidden {
+  display: none;
+}
+
+.viewer-top {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: calc(var(--inset) + 4px) var(--inset) 12px;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.viewer-top .pill {
+  background: var(--soot);
+}
+
+/* 编辑是主操作：用 albumen 实底，避免被深色 pill 背景吃掉文字 */
+#viewerEdit {
+  background: var(--albumen);
+  border-color: var(--albumen);
+  color: var(--void);
+}
+
+#viewerEdit:hover {
+  background: #d8ad72;
+  border-color: #d8ad72;
+}
+
+.viewer-stage {
+  grid-column: 1;
+  grid-row: 2;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 18px 24px 18px 36px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.viewer-img {
+  /* 绝对定位 + inset:0 + auto margin：percentage max-height 才有确定的包含块，
+     否则竖图会按固有高度溢出舞台（grid 中心对齐时百分比高度解析不出来）。 */
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 8px);
+  object-fit: contain;
+  cursor: zoom-in;
+  transform-origin: center center;
+  transition: transform 0.12s linear;
+  user-select: none;
+}
+
+.viewer-img.is-zoomed {
+  cursor: grab;
+}
+
+.viewer-video {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 8px);
+  background: var(--letterbox);
+}
+
+/* ---------- 右侧信息栏 ---------- */
+
+.viewer-caption {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 26px 28px 24px 22px;
+  border-left: 1px solid var(--hairline);
+  overflow-y: auto;
+  min-height: 0;
+  background: var(--soot);
+}
+
+.viewer-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--bone);
+  word-break: break-all;
+}
+
+.viewer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.viewer-meta > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.viewer-meta dt {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: var(--track-cjk);
+  text-transform: uppercase;
+  color: var(--ash);
+}
+
+.viewer-meta dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--bone);
+  text-align: right;
+}
+
+.viewer-path {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: rgba(143, 135, 122, 0.8);
+  word-break: break-all;
+}
+
+/* ---------- 色彩面板（默认显示） ---------- */
+
+.viewer-curves {
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.viewer-curves.hidden {
+  display: none;
+}
+
+.viewer-curves canvas {
+  width: 100%;
+  height: 150px;
+  display: block;
+  background: var(--soot);
+  border: 1px solid var(--hairline-soft);
+}
+
+.curve-readout {
+  margin-top: 8px;
+  color: var(--ash);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 胶片条 ---------- */
+
+.viewer-strip {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  gap: 6px;
+  height: 72px;
+  margin: 8px 24px 12px 36px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.viewer-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.strip-item {
+  flex: 0 0 auto;
+  width: 100px;
+  height: 68px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: var(--soot);
+  opacity: 0.5;
+  transition: opacity var(--dur-fast), border-color var(--dur-fast);
+}
+
+.strip-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 胶片条也完整显示整张图，竖图留白而不是裁切 */
+  object-fit: contain;
+}
+
+.strip-item:hover {
+  opacity: 0.85;
+}
+
+.strip-item.is-active {
+  opacity: 1;
+  border-color: var(--bone);
+}
+
+/* ---------------- 提示 / 诊断 ---------------- */
+.viewer-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px;
+  text-align: center;
+  background: var(--scrim);
+}
+
+.viewer-hint p {
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ash);
+}
+
+.viewer-hint-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.diag {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: left;
+}
+
+.diag > div {
+  display: flex;
+  gap: 14px;
+}
+
+.diag dt {
+  min-width: 110px;
+  color: var(--ash);
+}
+
+.diag dd {
+  margin: 0;
+  color: var(--bone);
+}
+
+/* ---------------- 窄窗：信息栏收到图像下方 ---------------- */
+@media (max-width: 1080px) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 34vh) 96px;
+  }
+
+  .viewer-top {
+    padding: 12px 18px 10px;
+  }
+
+  .viewer-stage {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 10px 14px;
+  }
+
+  .viewer-caption {
+    grid-column: 1;
+    grid-row: 3;
+    border-left: 0;
+    border-top: 1px solid var(--hairline);
+    padding: 16px 18px;
+  }
+
+  .viewer-strip {
+    grid-column: 1;
+    grid-row: 4;
+    margin: 6px 18px 10px;
+    height: 60px;
+  }
+
+  .strip-item {
+    width: 84px;
+    height: 56px;
+  }
+
+  .viewer-title {
+    font-size: 20px;
+  }
+}

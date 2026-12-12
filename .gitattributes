@@ -1,0 +1,11 @@
+# 统一换行：源码用 LF，图片/安装包按二进制处理
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.icns binary
+*.msi binary
+*.exe binary
+*.dll binary

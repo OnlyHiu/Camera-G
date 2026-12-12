@@ -1,0 +1,14 @@
+/target
+/src-tauri/target
+/src-tauri/gen
+node_modules
+dist/**/*.map
+*.log
+.DS_Store
+Thumbs.db
+
+# 本地预览 / 临时截图 / 临时脚本
+.perf/
+.ui*/
+.tmp-*
+*.tmp

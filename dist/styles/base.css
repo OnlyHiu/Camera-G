@@ -1,0 +1,174 @@
+/* ==========================================================================
+   base.css — 重置、排版基础、滚动条、焦点、颗粒与暗角
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--void);
+  color: var(--bone);
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 400;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 1px solid var(--albumen);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(201, 154, 91, 0.3);
+  color: var(--bone);
+}
+
+/* --- 滚动条：细、无圆角、albumen 只在悬停时出现 --- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(236, 228, 214, 0.12);
+  border: 2px solid var(--void);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(236, 228, 214, 0.26);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* --- 微标签：拉丁 0.16em，中文 0.08em --- */
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  font-weight: 400;
+  letter-spacing: var(--track-cjk);
+  color: var(--ash);
+  text-transform: uppercase;
+}
+
+.label-lat {
+  letter-spacing: var(--track);
+}
+
+/* 路径不转大写、不收字距：它需要被原样读出来 */
+.label--path {
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* --- 工具类 --- */
+.hidden {
+  display: none !important;
+}
+
+.muted {
+  color: var(--ash);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* --- 颗粒（8 帧/秒步进）与暗角 --- */
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0.014;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='0.55'/></svg>");
+  animation: grain-step 1s steps(8) infinite;
+}
+
+.vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  background: radial-gradient(125% 95% at 50% 42%, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+@keyframes grain-step {
+  0% { background-position: 0 0; }
+  12.5% { background-position: -24px -36px; }
+  25% { background-position: 36px -12px; }
+  37.5% { background-position: -12px 40px; }
+  50% { background-position: 28px 20px; }
+  62.5% { background-position: -40px -20px; }
+  75% { background-position: 16px -44px; }
+  87.5% { background-position: -20px 12px; }
+  100% { background-position: 0 0; }
+}
+
+/* --- 减少动效：全部退化为静态或瞬时 --- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .grain {
+    animation: none;
+  }
+}
