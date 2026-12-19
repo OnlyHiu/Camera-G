@@ -231,16 +231,32 @@
   background: var(--frame);
   overflow: hidden;
   cursor: pointer;
+  isolation: isolate;
   transition: filter var(--dur-fast) var(--ease-entrance);
 }
 
+/* 竖图 / 宽图留白处的环境底色：同一张图的放大模糊版本，不随主题变成白块 */
+.tile-glow {
+  position: absolute;
+  inset: 2px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(16px) saturate(1.35) brightness(0.9);
+  transform: scale(1.3);
+  pointer-events: none;
+}
+
 .tile img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
-  /* 画框比例统一，竖图在框内自适应留白，不再裁切 */
+  /* 画框比例统一：图片完整显示，比例不匹配的部分交给 .tile-glow */
   object-fit: contain;
-  background: var(--soot);
+  background: transparent;
 }
 
 .tile:hover {
@@ -256,6 +272,7 @@
   position: absolute;
   left: 6px;
   bottom: 6px;
+  z-index: 3;
   padding: 2px 6px;
   background: var(--badge-bg);
   font-family: var(--font-mono);
@@ -271,6 +288,7 @@
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 3;
   width: 4px;
   height: 4px;
   background: var(--albumen);
@@ -280,6 +298,7 @@
 .tile .fail {
   position: absolute;
   inset: 2px;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;

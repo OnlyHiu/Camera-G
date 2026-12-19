@@ -54,12 +54,30 @@
   min-height: 0;
 }
 
+/* 竖图在查看器里也会左右留边：用同一张图的模糊放大版作环境底色 */
+.viewer-glow {
+  position: absolute;
+  inset: -30px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(48px) saturate(1.25) brightness(0.8);
+  transform: scale(1.15);
+  pointer-events: none;
+}
+
+.viewer-glow.hidden {
+  display: none;
+}
+
 .viewer-img {
   /* 绝对定位 + inset:0 + auto margin：percentage max-height 才有确定的包含块，
      否则竖图会按固有高度溢出舞台（grid 中心对齐时百分比高度解析不出来）。 */
   position: absolute;
   inset: 0;
   margin: auto;
+  z-index: 1;
   max-width: calc(100% - 24px);
   max-height: calc(100% - 8px);
   object-fit: contain;
@@ -192,6 +210,7 @@
 }
 
 .strip-item {
+  position: relative;
   flex: 0 0 auto;
   width: 100px;
   height: 68px;
@@ -199,10 +218,23 @@
   border: 1px solid transparent;
   background: var(--soot);
   opacity: 0.5;
+  overflow: hidden;
   transition: opacity var(--dur-fast), border-color var(--dur-fast);
 }
 
+.strip-glow {
+  position: absolute;
+  inset: -4px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(10px) saturate(1.3) brightness(0.9);
+  pointer-events: none;
+}
+
 .strip-item img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -223,6 +255,7 @@
 .viewer-hint {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: grid;
   place-content: center;
   justify-items: center;

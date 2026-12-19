@@ -1,6 +1,7 @@
-/* ui/tile.js — 瓦片：frame 底板 + 自然比例 + 角标 */
+/* ui/tile.js — 瓦片：统一画框 + 留白处用照片自己的模糊色填充 */
 
 import { thumbUrl, thumbWidth } from '../data/thumbs.js';
+import { FRAME_ASPECT } from '../data/layout.js';
 import { esc } from '../core/dom.js';
 
 export function aspectOf(asset) {
@@ -32,16 +33,34 @@ export function tileBadge(asset) {
   return '';
 }
 
+/** 画框与照片比例不一致时会留边（竖图左右、宽图上下），需要环境底色 */
+export function needsAmbient(asset) {
+  const ratio = aspectOf(asset);
+  return Math.abs(ratio - FRAME_ASPECT) > 0.03 || !(asset.width && asset.height);
+}
+
 export function createTile(asset) {
   const tile = document.createElement('div');
   tile.className = 'tile';
   tile.dataset.id = asset.id;
 
+  const url = thumbUrl(asset, thumbWidth(320));
+
+  // 环境底色：同一张缩略图放大模糊后铺满画框，替代主题底色（浅色主题下就是白边）
+  if (needsAmbient(asset)) {
+    const glow = document.createElement('div');
+    glow.className = 'tile-glow';
+    glow.setAttribute('aria-hidden', 'true');
+    glow.style.backgroundImage = `url("${url}")`;
+    tile.appendChild(glow);
+    tile.classList.add('tile--ambient');
+  }
+
   const img = document.createElement('img');
   img.alt = asset.fileName || '';
   img.draggable = false;
   img.decoding = 'async';
-  img.src = thumbUrl(asset, thumbWidth(320));
+  img.src = url;
   img.addEventListener(
     'error',
     () => {

@@ -11,7 +11,11 @@
 const port = process.env.CDP_PORT || '9222';
 
 const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
-const target = list.find((t) => t.type === 'page' && !t.url.startsWith('devtools'));
+const pages = list.filter((t) => t.type === 'page' && !t.url.startsWith('devtools'));
+// 同一端口可能还有其它页面（例如 Edge 自己的对话框）：用 CDP_MATCH 指定 URL 片段
+const match = process.env.CDP_MATCH || '';
+const matched = match ? pages.filter((t) => t.url.includes(match)) : pages;
+const target = matched[0] || pages[0];
 if (!target) {
   console.error('no page target', JSON.stringify(list));
   process.exit(1);

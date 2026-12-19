@@ -5,7 +5,7 @@ import { state } from '../core/store.js';
 import { invoke } from '../core/api.js';
 import { mediaUrl, thumbUrl, previewUrl, fetchBitmap } from '../data/thumbs.js';
 import { bytes, shortTime } from '../core/format.js';
-import { formatDuration } from '../ui/tile.js';
+import { formatDuration, needsAmbient } from '../ui/tile.js';
 import { toast } from '../ui/toast.js';
 import { openEditor } from './editor.js';
 import { computeHistogram, drawHistogram, histogramAt } from '../editor/histogram.js';
@@ -100,6 +100,20 @@ function close() {
     }
   }
   current = null;
+  setViewerGlow(null);
+}
+
+/** 查看器留白处的环境底色：同一张图的缩略图放大模糊 */
+function setViewerGlow(asset) {
+  const glow = $('viewerGlow');
+  if (!glow) return;
+  if (!asset || asset.kind === 'video') {
+    glow.classList.add('hidden');
+    glow.style.backgroundImage = '';
+    return;
+  }
+  glow.style.backgroundImage = `url("${thumbUrl(asset, 320)}")`;
+  glow.classList.remove('hidden');
 }
 
 function render() {
@@ -116,6 +130,7 @@ function render() {
   if (isVideo) {
     img.classList.add('hidden');
     video.classList.remove('hidden');
+    setViewerGlow(null);
     // 允许把视频帧画进 canvas（协议已带 Access-Control-Allow-Origin）
     video.crossOrigin = 'anonymous';
     // 不设 poster：视频缩略图在缺少系统解码器时可能 404，poster 又被 CORS 模式放大成报错；
@@ -125,6 +140,7 @@ function render() {
   } else {
     video.classList.add('hidden');
     img.classList.remove('hidden');
+    setViewerGlow(asset);
     // 与网格缩略图保持同源：编辑过就显示调色版，否则 2560 原图预览
     img.dataset.fallback = '';
     img.src = previewUrl(asset, 2560);
@@ -262,15 +278,25 @@ function renderStrip() {
   const from = Math.max(0, index - 6);
   const to = Math.min(items.length, index + 7);
   strip.classList.remove('hidden');
-  strip.innerHTML = items
-    .slice(from, to)
+  const slice = items.slice(from, to);
+  strip.innerHTML = slice
     .map(
       (item) =>
         `<button class="strip-item ${item.id === state.viewer.id ? 'is-active' : ''}" data-id="${
           item.id
-        }"><img src="${thumbUrl(item, 320)}" alt="" loading="lazy"></button>`
+        }"><span class="strip-glow" aria-hidden="true"></span><img src="${thumbUrl(
+          item,
+          320
+        )}" alt="" loading="lazy"></button>`
     )
     .join('');
+  // 胶片条里的竖图同样用照片自己的模糊色填左右留白
+  slice.forEach((item, index) => {
+    const glow = strip.children[index]?.querySelector('.strip-glow');
+    if (!glow) return;
+    if (needsAmbient(item)) glow.style.backgroundImage = `url("${thumbUrl(item, 320)}")`;
+    else glow.remove();
+  });
 }
 
 function deviceName(device) {

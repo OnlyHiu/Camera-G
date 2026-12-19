@@ -6,6 +6,7 @@
   const seed = params.get('seed') === '1';
   const clickTarget = params.get('click') || '';
   const openViewer = params.get('open') === '1';
+  const pick = params.get('pick') || '';
   const edit = params.get('edit') === '1';
   const select = params.get('select') === '1';
   const perf = params.get('perf') === '1';
@@ -57,10 +58,13 @@
     }
 
     if (openViewer) {
-      const tile = document.querySelector('#timeline .tile');
+      const tiles = [...document.querySelectorAll('#timeline .tile')];
+      const tile = pick
+        ? tiles.find((t) => (t.querySelector('img')?.alt || '').includes(pick))
+        : tiles[0];
       if (tile) {
         tile.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-        await sleep(500);
+        await sleep(800);
       }
     }
 
