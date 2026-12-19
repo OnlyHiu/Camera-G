@@ -48,7 +48,8 @@ pub fn snap_width(width: u32) -> u32 {
     match width {
         0..=320 => 320,
         321..=640 => 640,
-        _ => 1600,
+        641..=1600 => 1600,
+        _ => 2560,
     }
 }
 
@@ -187,6 +188,15 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static SEQ: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn snap_width_keeps_2560_preview_tier() {
+        assert_eq!(snap_width(320), 320);
+        assert_eq!(snap_width(500), 640);
+        assert_eq!(snap_width(1600), 1600);
+        assert_eq!(snap_width(2560), 2560);
+        assert_eq!(snap_width(4096), 2560);
+    }
 
     fn temp_dir() -> std::path::PathBuf {
         let p = std::env::temp_dir().join(format!(

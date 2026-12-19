@@ -67,20 +67,9 @@ fn raw_preview(
     asset: &crate::catalog::model::Asset,
     width: u32,
 ) -> Result<Vec<u8>, String> {
-    let dir = inner.data_dir.join("edits").join("raw");
-    let key = format!("{}_{}_{}.jpg", asset.id, asset.mtime, width);
-    let file = dir.join(&key);
-    if let Ok(bytes) = std::fs::read(&file) {
-        return Ok(bytes);
-    }
-
-    let bytes = crate::edit::raw_preview_jpeg(std::path::Path::new(&asset.path), width)?;
-    std::fs::create_dir_all(&dir).ok();
-    let tmp = file.with_extension("tmp");
-    if std::fs::write(&tmp, &bytes).is_ok() {
-        let _ = std::fs::rename(&tmp, &file);
-    }
-    Ok(bytes)
+    // 走缩略图管线：JPEG 用缩放解码（只解需要的 1/8–1/2 尺寸），不必解完整张
+    // 24 MP 原图再缩放；并发上限、内存限额、EXIF 方向与缓存都与普通缩略图共用。
+    crate::thumbs::generate(asset, width, &inner.thumbs)
 }
 
 fn edited_thumb(

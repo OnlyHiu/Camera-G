@@ -6,7 +6,7 @@ import { on } from '../core/emitter.js';
 import * as library from '../data/library.js';
 import { buildLayout, visibleRange } from '../data/layout.js';
 import { createTile } from '../ui/tile.js';
-import { thumbUrl } from '../data/thumbs.js';
+import { thumbUrl, previewUrl } from '../data/thumbs.js';
 import { toast } from '../ui/toast.js';
 import { chooseDialog, promptDialog } from '../ui/prompt.js';
 import { openViewer } from './viewer.js';
@@ -32,6 +32,8 @@ export function initGallery() {
   scrollEl.addEventListener('scroll', onScroll, { passive: true });
   scrollEl.addEventListener('click', onTileClick);
   scrollEl.addEventListener('dblclick', onTileDoubleClick);
+  scrollEl.addEventListener('pointerover', onTileHoverOver);
+  scrollEl.addEventListener('pointerout', onTileHoverOut);
 
   $('filterChips').addEventListener('click', onChipClick);
   $('densityGroup').addEventListener('click', onDensityClick);
@@ -61,6 +63,39 @@ export function initGallery() {
     ensureLayout(true);
     renderWindow(true);
   }).observe(scrollEl);
+}
+
+/* ---------------- 悬停预取 2560 预览 ---------------- */
+
+let hoverTimer = 0;
+let hoverId = '';
+const hoverPreloads = new Map();
+
+function onTileHoverOver(event) {
+  const tile = event.target.closest?.('.tile');
+  if (!tile || tile.dataset.id === hoverId) return;
+  hoverId = tile.dataset.id;
+  clearTimeout(hoverTimer);
+  hoverTimer = window.setTimeout(() => {
+    const asset = state.library.items.find((item) => item.id === hoverId);
+    if (!asset || asset.kind === 'video') return;
+    const url = previewUrl(asset, 2560);
+    if (hoverPreloads.has(url)) return;
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    hoverPreloads.set(url, image);
+    if (hoverPreloads.size > 16) hoverPreloads.delete(hoverPreloads.keys().next().value);
+  }, 140);
+}
+
+function onTileHoverOut(event) {
+  const tile = event.target.closest?.('.tile');
+  if (!tile || tile.contains(event.relatedTarget)) return;
+  if (tile.dataset.id === hoverId) {
+    clearTimeout(hoverTimer);
+    hoverId = '';
+  }
 }
 
 /* ---------------- 数据 ---------------- */

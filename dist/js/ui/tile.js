@@ -33,12 +33,6 @@ export function tileBadge(asset) {
   return '';
 }
 
-/** 画框与照片比例不一致时会留边（竖图左右、宽图上下），需要环境底色 */
-export function needsAmbient(asset) {
-  const ratio = aspectOf(asset);
-  return Math.abs(ratio - FRAME_ASPECT) > 0.03 || !(asset.width && asset.height);
-}
-
 export function createTile(asset) {
   const tile = document.createElement('div');
   tile.className = 'tile';
@@ -46,21 +40,30 @@ export function createTile(asset) {
 
   const url = thumbUrl(asset, thumbWidth(320));
 
-  // 环境底色：同一张缩略图放大模糊后铺满画框，替代主题底色（浅色主题下就是白边）
-  if (needsAmbient(asset)) {
-    const glow = document.createElement('div');
-    glow.className = 'tile-glow';
-    glow.setAttribute('aria-hidden', 'true');
-    glow.style.backgroundImage = `url("${url}")`;
-    tile.appendChild(glow);
-    tile.classList.add('tile--ambient');
-  }
+  // 环境底色：同一张缩略图放大模糊后铺满画框，替代主题底色（浅色主题下就是白边）。
+  // 先建好但默认隐藏，等图片加载后按 naturalWidth/naturalHeight 判断是否显示：
+  // 卡片里的 width/height 可能没有按 EXIF 旋转（竖拍照片仍是 3:2 的 6000×4000），
+  // 只看索引尺寸会漏掉竖图。
+  const glow = document.createElement('div');
+  glow.className = 'tile-glow';
+  glow.setAttribute('aria-hidden', 'true');
+  glow.style.backgroundImage = `url("${url}")`;
+  tile.appendChild(glow);
 
   const img = document.createElement('img');
   img.alt = asset.fileName || '';
   img.draggable = false;
   img.decoding = 'async';
-  img.src = url;
+  img.addEventListener(
+    'load',
+    () => {
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h) return;
+      tile.classList.toggle('tile--ambient', Math.abs(w / h - FRAME_ASPECT) > 0.03);
+    },
+    { once: true }
+  );
   img.addEventListener(
     'error',
     () => {
@@ -69,6 +72,7 @@ export function createTile(asset) {
     },
     { once: true }
   );
+  img.src = url;
   tile.appendChild(img);
 
   const badge = tileBadge(asset);

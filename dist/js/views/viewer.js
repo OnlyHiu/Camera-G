@@ -3,9 +3,9 @@
 import { $, esc } from '../core/dom.js';
 import { state } from '../core/store.js';
 import { invoke } from '../core/api.js';
-import { mediaUrl, thumbUrl, previewUrl, fetchBitmap } from '../data/thumbs.js';
+import { mediaUrl, thumbUrl, thumbWidth, previewUrl, fetchBitmap } from '../data/thumbs.js';
 import { bytes, shortTime } from '../core/format.js';
-import { formatDuration, needsAmbient } from '../ui/tile.js';
+import { formatDuration } from '../ui/tile.js';
 import { toast } from '../ui/toast.js';
 import { openEditor } from './editor.js';
 import { computeHistogram, drawHistogram, histogramAt } from '../editor/histogram.js';
@@ -16,6 +16,7 @@ let neighbors = null;
 const zoom = { scale: 1, x: 0, y: 0 };
 let drag = null;
 let viewerHist = null;
+let viewerImageToken = 0;
 
 export function initViewer() {
   $('viewerClose').onclick = close;
@@ -100,6 +101,7 @@ function close() {
     }
   }
   current = null;
+  viewerImageToken += 1;
   setViewerGlow(null);
 }
 
@@ -124,6 +126,9 @@ function render() {
   const video = $('viewerVideo');
   const hint = $('viewerHint');
 
+  viewerImageToken += 1;
+  const loadToken = viewerImageToken;
+
   hint.classList.add('hidden');
   hint.innerHTML = '';
 
@@ -141,21 +146,7 @@ function render() {
     video.classList.add('hidden');
     img.classList.remove('hidden');
     setViewerGlow(asset);
-    // 与网格缩略图保持同源：编辑过就显示调色版，否则 2560 原图预览
-    img.dataset.fallback = '';
-    img.src = previewUrl(asset, 2560);
-    img.onerror = () => {
-      if (!img.dataset.fallback) {
-        img.dataset.fallback = '1';
-        img.src = thumbUrl(asset, 1600);
-        return;
-      }
-      showHint(asset, '预览不可用。可尝试用系统程序打开。');
-    };
-    img.onload = () => {
-      drawViewerHistogram();
-      prefetchNeighbors(asset);
-    };
+    loadViewerImage(asset, loadToken);
   }
 
   const time = shortTime(asset.takenAt);
@@ -232,15 +223,67 @@ function onHistogramMove(event) {
   }
 }
 
-/** 预取上一张/下一张，按方向键时更快出图 */
+/**
+ * 打开查看器时先显示已在缓存里的缩略图（立刻有画面），
+ * 同时在后台加载 2560 预览，完成后无缝替换；失败再退回 1600。
+ */
+function loadViewerImage(asset, token) {
+  const img = $('viewerImg');
+  img.onload = null;
+  img.onerror = null;
+  img.dataset.fallback = '';
+  img.src = thumbUrl(asset, thumbWidth(320));
+
+  const fullUrl = previewUrl(asset, 2560);
+  const loader = new Image();
+  loader.decoding = 'async';
+  loader.onload = () => {
+    if (token !== viewerImageToken) return;
+    img.src = fullUrl;
+    drawViewerHistogram();
+    prefetchNeighbors(asset);
+  };
+  loader.onerror = () => {
+    if (token !== viewerImageToken) return;
+    const fallbackUrl = thumbUrl(asset, 1600);
+    const fallback = new Image();
+    fallback.decoding = 'async';
+    fallback.onload = () => {
+      if (token !== viewerImageToken) return;
+      img.src = fallbackUrl;
+      drawViewerHistogram();
+      prefetchNeighbors(asset);
+    };
+    fallback.onerror = () => {
+      if (token !== viewerImageToken) return;
+      showHint(asset, '预览不可用。可尝试用系统程序打开。');
+    };
+    fallback.src = fallbackUrl;
+  };
+  loader.src = fullUrl;
+}
+
+/** 预取上一张/下一张的 2560 预览（与打开查看器用的是同一个 URL），按方向键时更快出图 */
+const prefetchedPreviews = new Map();
+
 function prefetchNeighbors(asset) {
+  if (asset?.kind === 'video') return;
   const ids = [neighbors?.prev, neighbors?.next].filter(Boolean).slice(0, 2);
-  if (!ids.length || asset?.kind === 'video') return;
-  ids.forEach((id) => {
+  if (!ids.length) return;
+  const items = state.library.items || [];
+  for (const id of ids) {
+    const item = items.find((entry) => entry.id === id);
+    if (item && item.kind === 'video') continue;
+    const url = previewUrl(item || { id }, 2560);
+    if (prefetchedPreviews.has(url)) continue;
     const image = new Image();
     image.decoding = 'async';
-    image.src = thumbUrl({ id, fingerprint: 'prefetch' }, 1600);
-  });
+    image.src = url;
+    prefetchedPreviews.set(url, image);
+    if (prefetchedPreviews.size > 18) {
+      prefetchedPreviews.delete(prefetchedPreviews.keys().next().value);
+    }
+  }
 }
 
 function showHint(asset, message) {
@@ -290,12 +333,10 @@ function renderStrip() {
         )}" alt="" loading="lazy"></button>`
     )
     .join('');
-  // 胶片条里的竖图同样用照片自己的模糊色填左右留白
+  // 胶片条里的竖图同样用照片自己的模糊色填左右留白（比例不符时才会露出来）
   slice.forEach((item, index) => {
     const glow = strip.children[index]?.querySelector('.strip-glow');
-    if (!glow) return;
-    if (needsAmbient(item)) glow.style.backgroundImage = `url("${thumbUrl(item, 320)}")`;
-    else glow.remove();
+    if (glow) glow.style.backgroundImage = `url("${thumbUrl(item, 320)}")`;
   });
 }
 
