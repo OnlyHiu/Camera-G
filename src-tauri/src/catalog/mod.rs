@@ -20,6 +20,16 @@ const ASSET_COLUMNS: &str = "id, root_id, path, file_name, stem, rel_dir, kind, 
     fingerprint, taken_at, taken_src, width, height, duration_ms, codec, camera, device,
     flags, thumb_state, stack_id, missing, has_exif, edit_hash, edited";
 
+/// 时间流 / 胶片条共用的排序：胶片条的 index 必须和 page 的分页顺序一致
+fn asset_order(sort: &str) -> &'static str {
+    match sort {
+        "takenAsc" => "taken_at ASC, id ASC",
+        "nameAsc" => "file_name COLLATE NOCASE ASC, id ASC",
+        "sizeDesc" => "size DESC, id DESC",
+        _ => "taken_at DESC, id DESC",
+    }
+}
+
 impl Db {
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(parent) = path.parent() {
@@ -416,12 +426,7 @@ impl Db {
             }
         }
 
-        let order = match sort {
-            "takenAsc" => "taken_at ASC, id ASC",
-            "nameAsc" => "file_name COLLATE NOCASE ASC, id ASC",
-            "sizeDesc" => "size DESC, id DESC",
-            _ => "taken_at DESC, id DESC",
-        };
+        let order = asset_order(sort);
 
         let paged = sort == "nameAsc" || sort == "sizeDesc";
         if paged {
@@ -466,6 +471,44 @@ impl Db {
         Ok(Page {
             items,
             next_cursor,
+            total,
+        })
+    }
+
+    /// 查看器胶片条：按当前筛选 / 排序取 [offset, offset + limit) 一段，可越过已加载的前 200 条。
+    /// 排序与 `page` 共用 `asset_order`，这样 `neighbors().position` 就是这里的 0 基下标 + 1。
+    pub fn window(&self, filters: &Filters, offset: i64, limit: i64) -> Result<AssetWindow, String> {
+        let conn = self.conn()?;
+        let mut count_values: Vec<Value> = Vec::new();
+        let count_sql = format!(
+            "SELECT COUNT(*) FROM asset WHERE {}",
+            self.where_clause(filters, &mut count_values)
+        );
+        let total: i64 = conn
+            .query_row(&count_sql, params_from_iter(count_values.iter()), |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+
+        let offset = offset.clamp(0, total);
+        let limit = limit.clamp(1, 500);
+        let mut values: Vec<Value> = Vec::new();
+        let visible = self.where_clause(filters, &mut values);
+        values.push(Value::Integer(limit));
+        values.push(Value::Integer(offset));
+        let sql = format!(
+            "SELECT {} FROM asset WHERE {} ORDER BY {} LIMIT ? OFFSET ?",
+            ASSET_COLUMNS,
+            visible,
+            asset_order(filters.sort.as_str())
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let items: Vec<Asset> = stmt
+            .query_map(params_from_iter(values.iter()), row_to_asset)
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(AssetWindow {
+            items,
+            offset,
             total,
         })
     }
@@ -1261,6 +1304,110 @@ mod tests {
         let missing = db.neighbors("nope", &Filters::default()).unwrap();
         assert_eq!(missing.total, 0);
         assert!(missing.prev.is_none() && missing.next.is_none());
+    }
+
+    /// 胶片条的数据窗口：可越过前 200 条分页，顺序必须和 page / neighbors 一致
+    #[test]
+    fn window_pages_through_whole_library_in_page_order() {
+        let t = TempDb::new();
+        let db = t.db();
+        // 260 条：i 越大越新，所以默认 takenDesc 的顺序是 items[259], items[258], …
+        let items: Vec<Asset> = (0..260)
+            .map(|i| {
+                asset(
+                    &format!("D:/p/{i:03}.jpg"),
+                    &format!("2024-01-01T00:{:02}:{:02}", i / 60, i % 60),
+                    "image",
+                    0,
+                )
+            })
+            .collect();
+        db.upsert_assets(&items).unwrap();
+
+        let filters = Filters::default();
+        let first_page = db.page(&filters, None, 200).unwrap();
+        assert_eq!(first_page.items.len(), 200, "相册分页仍是每页 200 条");
+        assert!(first_page.next_cursor.is_some());
+
+        let all = db.window(&filters, 0, 500).unwrap();
+        assert_eq!(all.total, 260);
+        assert_eq!(all.items.len(), 260);
+        assert_eq!(all.items[0].id, items[259].id);
+        assert_eq!(all.items[59].id, items[200].id);
+        assert_eq!(all.items[259].id, items[0].id);
+
+        // 越过第 200 条：查到的必须是分页没加载过的 items[59] … items[0]
+        let tail = db.window(&filters, 200, 80).unwrap();
+        assert_eq!(tail.total, 260);
+        assert_eq!(tail.offset, 200);
+        assert_eq!(tail.items.len(), 60);
+        assert_eq!(tail.items[0].id, items[59].id);
+        assert_eq!(tail.items[59].id, items[0].id);
+        assert!(first_page.items.iter().all(|p| !tail.items.iter().any(|w| w.id == p.id)));
+
+        // neighbors().position 与 window 的 0 基下标对齐（第 250 张 = items[10]）
+        let around = db.neighbors(&items[10].id, &filters).unwrap();
+        assert_eq!(around.position, 250);
+        let one = db.window(&filters, around.position - 1, 1).unwrap();
+        assert_eq!(one.items.len(), 1);
+        assert_eq!(one.items[0].id, items[10].id);
+
+        // 反复往后取尾段与越界 / 负偏移 / 非法 limit 的收敛
+        assert_eq!(db.window(&filters, 250, 100).unwrap().items.len(), 10);
+        let past = db.window(&filters, 9999, 100).unwrap();
+        assert!(past.items.is_empty());
+        assert_eq!(past.offset, 260);
+        assert_eq!(past.total, 260);
+        let negative = db.window(&filters, -5, 10).unwrap();
+        assert_eq!(negative.offset, 0);
+        assert_eq!(negative.items[0].id, items[259].id);
+        assert_eq!(db.window(&filters, 0, 0).unwrap().items.len(), 1);
+    }
+
+    /// 胶片条窗口要跟随当前筛选与排序，不能把藏起来的 / 别的年份也翻出来
+    #[test]
+    fn window_respects_filters_and_sort() {
+        let t = TempDb::new();
+        let db = t.db();
+        db.upsert_assets(&[
+            asset("D:/p/a.jpg", "2024-03-09T10:00:00", "image", FAVORITE),
+            asset("D:/p/b.jpg", "2024-03-08T10:00:00", "image", HIDDEN),
+            asset("D:/p/c.jpg", "2024-03-07T10:00:00", "image", 0),
+            asset("D:/p/d.jpg", "2023-03-06T10:00:00", "image", 0),
+            asset("D:/p/e.jpg", "2023-03-05T10:00:00", "image", FAVORITE),
+        ])
+        .unwrap();
+
+        let visible = db.window(&Filters::default(), 0, 10).unwrap();
+        assert_eq!(visible.total, 4, "隐藏项不计入窗口");
+        assert_eq!(
+            visible.items.iter().map(|a| a.file_name.as_str()).collect::<Vec<_>>(),
+            vec!["a.jpg", "c.jpg", "d.jpg", "e.jpg"]
+        );
+
+        let favorites = Filters {
+            favorites: true,
+            ..Default::default()
+        };
+        let favs = db.window(&favorites, 0, 10).unwrap();
+        assert_eq!(favs.total, 2);
+        assert_eq!(
+            favs.items.iter().map(|a| a.file_name.as_str()).collect::<Vec<_>>(),
+            vec!["a.jpg", "e.jpg"]
+        );
+
+        let asc = Filters {
+            sort: "takenAsc".into(),
+            ..Default::default()
+        };
+        let oldest = db.window(&asc, 0, 2).unwrap();
+        assert_eq!(
+            oldest.items.iter().map(|a| a.file_name.as_str()).collect::<Vec<_>>(),
+            vec!["e.jpg", "d.jpg"]
+        );
+        let page = db.page(&asc, None, 2).unwrap();
+        assert_eq!(page.items[0].id, oldest.items[0].id);
+        assert_eq!(page.items[1].id, oldest.items[1].id);
     }
 
     /// 年份索引必须列出全部年份；筛选只影响分桶与列表

@@ -1,5 +1,5 @@
 use crate::catalog::model::{
-    Album, Asset, Filters, Neighbors, Page, Root, TimelineIndex, FAVORITE, HIDDEN,
+    Album, Asset, AssetWindow, Filters, Neighbors, Page, Root, TimelineIndex, FAVORITE, HIDDEN,
 };
 use crate::executor::{self, SortResult};
 use crate::metadata::{self, PhotoEntry};
@@ -637,6 +637,18 @@ pub async fn asset_neighbors(
 ) -> Result<Neighbors, String> {
     let inner = state.shared();
     blocking!(move || inner.db.neighbors(&id, &filters))
+}
+
+/// 查看器胶片条：按当前筛选 / 排序取一段（不受相册前 200 条分页限制，鼠标滚轮可一直往后翻）
+#[tauri::command]
+pub async fn assets_window(
+    state: State<'_, AppState>,
+    filters: Filters,
+    offset: i64,
+    limit: Option<i64>,
+) -> Result<AssetWindow, String> {
+    let inner = state.shared();
+    blocking!(move || inner.db.window(&filters, offset, limit.unwrap_or(80)))
 }
 
 #[tauri::command]

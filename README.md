@@ -36,13 +36,18 @@
 ### 查看器
 
 - 双击打开，`←/→` 切换、`Esc` 关闭、滚轮缩放（1–6×）、放大后拖拽平移、双击切 1×/2.5×。
+- 「上一张 / 下一张」是贴在画面左右两侧的箭头按钮，**只在鼠标移到画面上时出现**，移到信息栏或胶片条即隐藏；
+  竖图放在两侧留白里，横图叠在画面内侧，放大 / 平移后跟着可见画面走；到头的那一侧变淡且不可点。
 - 图像为 **2560 px 预览**；有编辑时显示调色版，与原图对比一致。
 - 右侧信息栏：拍摄时间、相机、格式/像素、大小、设备、时间来源、路径；
   **默认显示** RGB + 亮度直方图，悬停读 0–255 亮度与各通道计数。
 - 打开时先用缓存里的缩略图占位，2560 预览加载完成后替换；相邻图片与悬停的瓦片会预取 2560 预览。
   2560 预览走缩略图管线（JPEG 缩放解码 + 缓存），比整张解码快得多。
 - 竖图两侧留白同样使用该照片的模糊色（环境底色），胶片条里的竖图缩略图也一样。
-- 底部胶片条。
+- 底部胶片条：**鼠标滚轮可一直横向翻看整个筛选结果**（竖滚轮直接当横向滚动用），不限于相册已加载的前 200 张；
+  滚到想看的照片点选即可，选中后胶片条保持位置并把当前项描边，用键盘 / 箭头切到可视区外时会自动居中。
+  胶片条是虚拟列表：只渲染视口附近的十几张缩略图，数据按 80 张一块从后端取（`assets_window`），
+  230 张实测从第 2 张一路滚到第 230 张没有断层；横竖图缩略图都完整显示并带各自的模糊底色。
 - 视频播放时右上出现「截取画面」：按当前播放位置截一帧，保存为 `视频名_frame_02s.jpg`
   （同目录，重名加后缀），并自动入库；图片不显示该按钮。
 
@@ -112,7 +117,7 @@ cd src-tauri
 cargo build --release              # 只出二进制 target/release/Camera G.exe
 cargo tauri build --bundles msi    # 出 MSI 安装包
 cargo tauri build                  # 出 exe + MSI + NSIS
-cargo test                         # 126 项单元 / 集成测试
+cargo test                         # 128 项单元 / 集成测试
 ```
 
 产物：
@@ -195,7 +200,7 @@ Tauri 2 (Rust)                         WebView2 (原生 ESM)
 **编辑管线**：预览在 WebGL2（几何 → 1/4 低频层 → 调色），导出在 Rust 用同一套公式
 （几何 → 低频层 → 调色 → 编码）。参数 JSON 是前后端唯一契约，保存到 `asset_edit`。
 
-**命令分组（节选）**：扫描与索引（`scan_folder / timeline_index / assets_page / asset_detail /
+**命令分组（节选）**：扫描与索引（`scan_folder / timeline_index / assets_page / assets_window / asset_detail /
 asset_neighbors`）、库根（`library_roots / library_add_root / library_remove_root`）、
 相册（`albums_list / album_create / album_add / album_remove …`）、整理
 （`preview_library / preview_sort / execute_sort / undo_last / list_undo_batches`）、

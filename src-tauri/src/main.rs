@@ -84,6 +84,7 @@ fn main() {
             commands::asset_detail,
             commands::asset_stack,
             commands::asset_neighbors,
+            commands::assets_window,
             commands::set_flag,
             commands::albums_list,
             commands::album_create,

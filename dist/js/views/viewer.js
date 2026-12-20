@@ -17,6 +17,31 @@ const zoom = { scale: 1, x: 0, y: 0 };
 let drag = null;
 let viewerHist = null;
 let viewerImageToken = 0;
+let stripRaf = 0;
+let viewerResizeRaf = 0;
+let showToken = 0;
+
+/* 胶片条是虚拟列表：DOM 里只保留视口附近的十几张，数据按块从后端取，
+ * 所以 14k 张的相册也能用滚轮一直往后翻，而不会建 14k 个节点。 */
+const STRIP_CHUNK = 80;
+const stripState = {
+  /** 会话号：关闭查看器 / 总条数变化时递增，用来丢弃过期响应 */
+  session: 0,
+  total: 0,
+  active: -1,
+  /** 全局下标（0 基）→ 资产；只保留已经取过的窗口 */
+  items: new Map(),
+  loading: new Set(),
+  fetched: new Set(),
+  /** 当前 DOM 里挂着的节点：全局下标 → 按钮 / 占位 */
+  nodes: new Map(),
+  from: -1,
+  to: -1,
+  itemW: 0,
+  gap: 0,
+  pitch: 0,
+  warned: false,
+};
 
 export function initViewer() {
   $('viewerClose').onclick = close;
@@ -55,10 +80,21 @@ export function initViewer() {
   $('viewerStage').addEventListener('pointerup', onPointerUp);
   $('viewerStage').addEventListener('pointercancel', onPointerUp);
   $('viewerStage').addEventListener('dblclick', onDoubleClick);
-  $('viewerStrip').addEventListener('click', (event) => {
+  $('viewerImg').addEventListener('load', () => positionViewerNav());
+  // .viewer-img 的 transform 有 0.12s 过渡：滚轮缩放 / 切换后要等过渡结束再按真实画面重新贴按钮
+  $('viewerImg').addEventListener('transitionend', (event) => {
+    if (event.propertyName === 'transform') positionViewerNav();
+  });
+  $('viewerVideo').addEventListener('loadedmetadata', () => positionViewerNav());
+  $('viewerVideo').addEventListener('resize', () => positionViewerNav());
+  const stripEl = $('viewerStrip');
+  stripEl.addEventListener('click', (event) => {
     const node = event.target.closest('[data-id]');
     if (node) show(node.dataset.id);
   });
+  stripEl.addEventListener('scroll', onStripScroll, { passive: true });
+  stripEl.addEventListener('wheel', onStripWheel, { passive: false });
+  window.addEventListener('resize', onViewerResize);
   document.addEventListener('keydown', onKey);
 }
 
@@ -67,27 +103,36 @@ export function isViewerOpen() {
 }
 
 export async function openViewer(id) {
+  resetStrip();
   state.viewer.open = true;
   $('viewer').classList.remove('hidden');
   await show(id);
 }
 
 async function show(id) {
+  // 连续点选缩略图 / 快速切图时只让最后一次请求生效，避免旧响应把新图覆盖回去
+  const token = (showToken += 1);
+  let detail;
   try {
-    current = await invoke('asset_detail', { id });
+    detail = await invoke('asset_detail', { id });
   } catch (error) {
     toast(String(error), 'err');
     return;
   }
+  if (token !== showToken) return;
+  current = detail;
   state.viewer.id = id;
-  neighbors = await invoke('asset_neighbors', { id, filters: state.library.filters }).catch(
+  const around = await invoke('asset_neighbors', { id, filters: state.library.filters }).catch(
     () => null
   );
+  if (token !== showToken) return;
+  neighbors = around;
   resetZoom();
   render();
 }
 
 function close() {
+  showToken += 1;
   state.viewer.open = false;
   $('viewer').classList.add('hidden');
   const video = $('viewerVideo');
@@ -103,6 +148,7 @@ function close() {
   current = null;
   viewerImageToken += 1;
   setViewerGlow(null);
+  resetStrip();
 }
 
 /** 查看器留白处的环境底色：同一张图的缩略图放大模糊 */
@@ -308,36 +354,236 @@ function showHint(asset, message) {
   };
 }
 
+/* ---------------- 胶片条（虚拟滚动） ---------------- */
+
+function resetStrip() {
+  stripState.session += 1;
+  stripState.total = 0;
+  stripState.active = -1;
+  stripState.items.clear();
+  stripState.loading.clear();
+  stripState.fetched.clear();
+  stripState.nodes.clear();
+  stripState.from = -1;
+  stripState.to = -1;
+  stripState.pitch = 0;
+  stripState.warned = false;
+  const stripEl = $('viewerStrip');
+  const track = $('viewerStripTrack');
+  if (track) track.innerHTML = '';
+  if (stripEl) stripEl.scrollLeft = 0;
+}
+
+/** 滚轮在胶片条上 = 横向翻缩略图；竖向滚轮也接（鼠标只有竖向滚轮） */
+function onStripWheel(event) {
+  if (!state.viewer.open || !stripState.total) return;
+  if (event.ctrlKey) return;
+  let delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (!delta) return;
+  event.preventDefault();
+  const stripEl = $('viewerStrip');
+  if (event.deltaMode === 1) delta *= 32;
+  else if (event.deltaMode === 2) delta *= stripEl.clientWidth;
+  stripEl.scrollLeft += delta;
+}
+
+function onStripScroll() {
+  if (stripRaf) return;
+  stripRaf = requestAnimationFrame(() => {
+    stripRaf = 0;
+    paintStrip();
+  });
+}
+
+function onViewerResize() {
+  if (!state.viewer.open || viewerResizeRaf) return;
+  // 拖窗口边框会连续触发 resize：合到一帧里，避免反复重建缩略图节点
+  viewerResizeRaf = requestAnimationFrame(() => {
+    viewerResizeRaf = 0;
+    if (!state.viewer.open) return;
+    positionViewerNav();
+    renderStrip();
+  });
+}
+
+function measureStrip(stripEl) {
+  const style = getComputedStyle(stripEl);
+  const itemW = parseFloat(style.getPropertyValue('--strip-item-w')) || 100;
+  const gap = parseFloat(style.getPropertyValue('--strip-gap')) || 6;
+  stripState.itemW = itemW;
+  stripState.gap = gap;
+  stripState.pitch = itemW + gap;
+  return stripState.pitch;
+}
+
+/**
+ * 重置为「当前这张」所在的整库胶片条：
+ * 总条数来自后端 neighbors().total（全库 14253 张，不只是已加载的前 200 张）。
+ * 当前项不在可视区时把它放到胶片条中间；在可视区内（例如刚点了某张缩略图）则保持滚动位置。
+ */
 function renderStrip() {
-  const strip = $('viewerStrip');
-  const items = state.library.items;
-  const index = items.findIndex((item) => item.id === state.viewer.id);
-  if (index < 0) {
-    strip.innerHTML = '';
-    strip.classList.add('hidden');
+  const stripEl = $('viewerStrip');
+  const track = $('viewerStripTrack');
+  const library = state.library.items || [];
+  const total = Number(neighbors?.total) > 0 ? Number(neighbors.total) : library.length;
+  const position = Number(neighbors?.position);
+  let active =
+    position > 0 ? position - 1 : library.findIndex((item) => item.id === state.viewer.id);
+  if (!total || active < 0) {
+    resetStrip();
+    stripEl.classList.add('hidden');
     return;
   }
+  stripEl.classList.remove('hidden');
 
-  const from = Math.max(0, index - 6);
-  const to = Math.min(items.length, index + 7);
-  strip.classList.remove('hidden');
-  const slice = items.slice(from, to);
-  strip.innerHTML = slice
-    .map(
-      (item) =>
-        `<button class="strip-item ${item.id === state.viewer.id ? 'is-active' : ''}" data-id="${
-          item.id
-        }"><span class="strip-glow" aria-hidden="true"></span><img src="${thumbUrl(
-          item,
-          320
-        )}" alt="" loading="lazy"></button>`
-    )
-    .join('');
-  // 胶片条里的竖图同样用照片自己的模糊色填左右留白（比例不符时才会露出来）
-  slice.forEach((item, index) => {
-    const glow = strip.children[index]?.querySelector('.strip-glow');
-    if (glow) glow.style.backgroundImage = `url("${thumbUrl(item, 320)}")`;
-  });
+  if (stripState.total !== total) {
+    // 总条数变了（筛选 / 清理）：旧窗口与在途请求作废
+    stripState.session += 1;
+    stripState.items.clear();
+    stripState.loading.clear();
+    stripState.fetched.clear();
+    stripState.nodes.clear();
+    track.innerHTML = '';
+    stripState.warned = false;
+    stripState.total = total;
+    stripState.from = -1;
+    stripState.to = -1;
+    stripEl.scrollLeft = 0;
+  }
+
+  // 相册已经加载的前几页直接当种子：这些缩略图点选无需等新 IPC
+  for (let i = 0; i < library.length && i < total; i += 1) {
+    if (!stripState.items.has(i)) stripState.items.set(i, library[i]);
+  }
+
+  active = Math.min(total - 1, Math.max(0, active));
+  stripState.active = active;
+  const pitch = measureStrip(stripEl);
+  track.style.width = `${Math.max(0, total * pitch - stripState.gap)}px`;
+
+  const viewStart = stripEl.scrollLeft;
+  const viewEnd = viewStart + stripEl.clientWidth;
+  const left = active * pitch;
+  const outsideView = left < viewStart || left + stripState.itemW > viewEnd + 0.5;
+  if (outsideView) {
+    const maxScroll = Math.max(0, total * pitch - stripState.gap - stripEl.clientWidth);
+    const centered = left - (stripEl.clientWidth - stripState.itemW) / 2;
+    stripEl.scrollLeft = Math.min(maxScroll, Math.max(0, centered));
+  }
+  paintStrip(true);
+}
+
+/**
+ * 只画可视区附近的缩略图；滚到以前没看过的位置时先画占位，再按块向后端取数。
+ * 节点按全局下标复用：滚动时已加载的缩略图不会被反复销毁重建（不闪、不重新请求图片）。
+ */
+function paintStrip(force = false) {
+  if (!state.viewer.open) return;
+  const stripEl = $('viewerStrip');
+  const track = $('viewerStripTrack');
+  const { total, pitch } = stripState;
+  if (!total || !pitch || stripEl.classList.contains('hidden')) return;
+  const first = Math.max(0, Math.floor(stripEl.scrollLeft / pitch) - 1);
+  const last = Math.min(total - 1, Math.ceil((stripEl.scrollLeft + stripEl.clientWidth) / pitch) + 1);
+  if (!force && first === stripState.from && last === stripState.to) {
+    ensureStripWindow(first, last);
+    return;
+  }
+  stripState.from = first;
+  stripState.to = last;
+  const nodes = stripState.nodes;
+
+  // 1) 回收滚出视口的按钮 / 被真实数据替换掉的占位
+  for (const [i, node] of nodes) {
+    const wantButton = stripState.items.has(i);
+    if (i < first || i > last || (wantButton ? node.tagName !== 'BUTTON' : node.tagName === 'BUTTON')) {
+      node.remove();
+      nodes.delete(i);
+    }
+  }
+
+  // 2) 只创建新进入视口的节点；已在 DOM 里的只改位置与选中态
+  for (let i = first; i <= last; i += 1) {
+    const item = stripState.items.get(i);
+    const x = Math.round(i * pitch);
+    let node = nodes.get(i);
+    if (item && !node) {
+      const active = i === stripState.active;
+      const name = esc(item.fileName || '');
+      const holder = document.createElement('div');
+      holder.innerHTML = `<button type="button" class="strip-item" data-index="${i}" data-id="${esc(item.id)}" title="${name}" aria-label="第 ${i + 1} 张 · ${name}"><span class="strip-glow" aria-hidden="true"></span><img src="${esc(thumbUrl(item, 320))}" alt="" loading="lazy" draggable="false"></button>`;
+      node = holder.firstElementChild;
+      // 胶片条里的竖图同样用照片自己的模糊色填左右留白（比例不符时才会露出来）
+      const glow = node.querySelector('.strip-glow');
+      if (glow) glow.style.backgroundImage = `url("${thumbUrl(item, 320)}")`;
+      node.style.left = `${x}px`;
+      node.classList.toggle('is-active', active);
+      if (active) node.setAttribute('aria-current', 'true');
+      track.appendChild(node);
+      nodes.set(i, node);
+    } else if (!item && !node) {
+      node = document.createElement('span');
+      node.className = 'strip-item strip-item--ghost';
+      node.setAttribute('aria-hidden', 'true');
+      node.style.left = `${x}px`;
+      track.appendChild(node);
+      nodes.set(i, node);
+    } else {
+      node.style.left = `${x}px`;
+      if (item) {
+        const active = i === stripState.active;
+        node.classList.toggle('is-active', active);
+        if (active) node.setAttribute('aria-current', 'true');
+        else node.removeAttribute('aria-current');
+      }
+    }
+  }
+  ensureStripWindow(first, last);
+}
+
+function ensureStripWindow(first, last) {
+  const { total, items, loading, fetched } = stripState;
+  for (let start = Math.floor(first / STRIP_CHUNK) * STRIP_CHUNK; start <= last && start < total; start += STRIP_CHUNK) {
+    if (loading.has(start) || fetched.has(start)) continue;
+    const end = Math.min(total, start + STRIP_CHUNK);
+    let complete = true;
+    for (let i = start; i < end; i += 1) {
+      if (!items.has(i)) {
+        complete = false;
+        break;
+      }
+    }
+    if (complete) {
+      fetched.add(start);
+      continue;
+    }
+    loading.add(start);
+    fetchStripChunk(start);
+  }
+}
+
+async function fetchStripChunk(offset) {
+  const session = stripState.session;
+  try {
+    const res = await invoke('assets_window', {
+      filters: state.library.filters,
+      offset,
+      limit: STRIP_CHUNK,
+    });
+    if (session !== stripState.session || !state.viewer.open) return;
+    stripState.loading.delete(offset);
+    stripState.fetched.add(offset);
+    (res?.items || []).forEach((item, i) => stripState.items.set(offset + i, item));
+    paintStrip(true);
+  } catch (error) {
+    if (session !== stripState.session) return;
+    stripState.loading.delete(offset);
+    stripState.fetched.add(offset);
+    if (!stripState.warned) {
+      stripState.warned = true;
+      toast(`胶片条加载失败：${String(error)}`, 'err');
+    }
+  }
 }
 
 function deviceName(device) {
@@ -417,6 +663,60 @@ function reveal() {
 
 /* ---------------- 缩放 ---------------- */
 
+/* ---------------- 上一张 / 下一张：贴着画面左右两边 ---------------- */
+
+function clampValue(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * 按钮跟着「实际显示的画面」走，而不是钉在舞台边缘：
+ * 竖图两边有模糊留白时放在留白里（图片外侧 14px），横图几乎占满舞台时叠在图片内侧 14px；
+ * 垂直方向与画面中心对齐，放大后只按舞台内可见的部分算，避免按钮跑出可视区。
+ */
+function positionViewerNav() {
+  if (!state.viewer.open) return;
+  const stage = $('viewerStage');
+  const video = $('viewerVideo');
+  const img = $('viewerImg');
+  const media = !video.classList.contains('hidden') ? video : img;
+  if (!media || media.classList.contains('hidden')) return;
+  const sr = stage.getBoundingClientRect();
+  const mr = media.getBoundingClientRect();
+  if (sr.width <= 0 || mr.width <= 0 || mr.height <= 0) return;
+
+  const prev = $('viewerPrev');
+  const next = $('viewerNext');
+  const bw = prev.offsetWidth || 46;
+  const bh = prev.offsetHeight || 64;
+  const gap = 14;
+  const edge = 8;
+
+  // 只取画面在舞台内可见的部分：放大后 <img> 的 rect 会超出舞台
+  const relLeft = Math.max(mr.left, sr.left) - sr.left;
+  const relRight = Math.min(mr.right, sr.right) - sr.left;
+  const relTop = Math.max(mr.top, sr.top) - sr.top;
+  const relBottom = Math.min(mr.bottom, sr.bottom) - sr.top;
+  if (relRight - relLeft < 32 || relBottom - relTop < 32) return;
+
+  let prevX = relLeft - gap - bw;
+  let nextX = relRight + gap;
+  const outside = prevX >= edge && nextX + bw <= sr.width - edge;
+  if (!outside) {
+    prevX = relLeft + gap;
+    nextX = relRight - gap - bw;
+  }
+  const maxX = Math.max(edge, sr.width - bw - edge);
+  let y = relTop + (relBottom - relTop) / 2 - bh / 2;
+  y = clampValue(y, edge, Math.max(edge, sr.height - bh - edge));
+
+  prev.style.left = `${Math.round(clampValue(prevX, edge, maxX))}px`;
+  prev.style.top = `${Math.round(y)}px`;
+  next.style.left = `${Math.round(clampValue(nextX, edge, maxX))}px`;
+  next.style.top = `${Math.round(y)}px`;
+  stage.classList.toggle('is-nav-overlay', !outside);
+}
+
 function resetZoom() {
   zoom.scale = 1;
   zoom.x = 0;
@@ -430,6 +730,7 @@ function applyZoom() {
   img.style.transform = `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`;
   img.classList.toggle('is-zoomed', zoom.scale > 1);
   $('viewerStage').classList.toggle('is-zoomed', zoom.scale > 1);
+  positionViewerNav();
 }
 
 function onWheel(event) {
@@ -445,6 +746,7 @@ function onWheel(event) {
 }
 
 function onPointerDown(event) {
+  if (event.target.closest?.('.viewer-nav')) return;
   if (zoom.scale <= 1) return;
   drag = { x: event.clientX - zoom.x, y: event.clientY - zoom.y };
   $('viewerStage').setPointerCapture(event.pointerId);
@@ -461,7 +763,8 @@ function onPointerUp() {
   drag = null;
 }
 
-function onDoubleClick() {
+function onDoubleClick(event) {
+  if (event.target.closest?.('.viewer-nav')) return;
   if (zoom.scale > 1) {
     resetZoom();
   } else {

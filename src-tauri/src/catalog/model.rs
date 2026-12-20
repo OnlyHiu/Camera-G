@@ -90,6 +90,15 @@ pub struct Page {
     pub total: i64,
 }
 
+/// 查看器胶片条按序号取的一段（offset 从 0 开始，顺序与 page 一致）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetWindow {
+    pub items: Vec<Asset>,
+    pub offset: i64,
+    pub total: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Root {

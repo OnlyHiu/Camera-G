@@ -396,6 +396,14 @@
       };
     },
 
+    assets_window: (args) => {
+      const items = filtered(args?.filters);
+      const total = items.length;
+      const offset = Math.min(total, Math.max(0, Number(args?.offset) || 0));
+      const limit = Math.min(500, Math.max(1, Number(args?.limit) || 80));
+      return { items: structuredClone(items.slice(offset, offset + limit)), offset, total };
+    },
+
     asset_stack: (args) => ASSETS.filter((entry) => entry.id === args.id).map((e) => structuredClone(e)),
 
     set_flag: (args) => {

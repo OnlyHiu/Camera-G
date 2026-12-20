@@ -551,14 +551,18 @@
         <img class="viewer-img" id="viewerImg" alt="" />
         <video class="viewer-video hidden" id="viewerVideo" controls playsinline></video>
         <div class="viewer-hint hidden" id="viewerHint"></div>
+        <button class="viewer-nav viewer-nav--prev" id="viewerPrev" type="button" aria-label="上一张" title="上一张（←）">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+        </button>
+        <button class="viewer-nav viewer-nav--next" id="viewerNext" type="button" aria-label="下一张" title="下一张（→）">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+        </button>
       </div>
 
       <div class="viewer-top">
         <button class="pill" id="viewerClose">关闭</button>
         <span class="label label-lat" id="viewerPos"></span>
         <div class="spacer"></div>
-        <button class="pill" id="viewerPrev">上一张</button>
-        <button class="pill" id="viewerNext">下一张</button>
         <button class="pill" id="viewerCurves">色彩</button>
         <button class="pill hidden" id="viewerShot">截取画面</button>
         <button class="pill pill-primary" id="viewerEdit">编辑</button>
@@ -578,7 +582,7 @@
         </div>
       </div>
 
-      <div class="viewer-strip" id="viewerStrip"></div>
+      <div class="viewer-strip" id="viewerStrip"><div class="strip-track" id="viewerStripTrack"></div></div>
     </div>
 
     <!-- 加载幕布 -->

@@ -100,6 +100,56 @@
   background: var(--letterbox);
 }
 
+/* ---------- 上一张 / 下一张：贴在画面左右两侧，只在鼠标移到画面上时出现 ---------- */
+
+.viewer-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 64px;
+  padding: 0;
+  appearance: none;
+  border: 1px solid rgba(236, 228, 214, 0.24);
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) ease, visibility var(--dur-fast) ease,
+    background var(--dur-fast) ease, border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.viewer-nav svg {
+  display: block;
+}
+
+/* 热区是整个画面舞台：鼠标在图片上才显示，离开画面立即收回。
+   按钮与图片边缘之间留有空隙，显示范围覆盖整块舞台，鼠标才能从图片移到按钮上。 */
+.viewer-stage:hover .viewer-nav,
+.viewer-nav:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.viewer-nav:not(:disabled):hover {
+  background: var(--albumen);
+  border-color: var(--albumen);
+  color: #17130f;
+}
+
+.viewer-stage:hover .viewer-nav:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
 /* ---------- 右侧信息栏 ---------- */
 
 .viewer-caption {
@@ -196,30 +246,45 @@
 .viewer-strip {
   grid-column: 1;
   grid-row: 3;
-  display: flex;
-  gap: 6px;
+  --strip-item-w: 100px;
+  --strip-item-h: 68px;
+  --strip-gap: 6px;
+  position: relative;
   height: 72px;
   margin: 8px 24px 12px 36px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  overscroll-behavior: contain;
 }
 
 .viewer-strip::-webkit-scrollbar {
   display: none;
 }
 
-.strip-item {
+.strip-track {
   position: relative;
-  flex: 0 0 auto;
-  width: 100px;
-  height: 68px;
+  height: 100%;
+}
+
+.strip-item {
+  position: absolute;
+  top: 0;
+  display: block;
+  width: var(--strip-item-w);
+  height: var(--strip-item-h);
   padding: 0;
   border: 1px solid transparent;
   background: var(--soot);
   opacity: 0.5;
   overflow: hidden;
   transition: opacity var(--dur-fast), border-color var(--dur-fast);
+}
+
+.strip-item--ghost {
+  background: var(--frame);
+  opacity: 0.22;
+  pointer-events: none;
 }
 
 .strip-glow {
@@ -242,7 +307,7 @@
   object-fit: contain;
 }
 
-.strip-item:hover {
+.strip-item[data-id]:hover {
   opacity: 0.85;
 }
 
@@ -332,11 +397,13 @@
     grid-row: 4;
     margin: 6px 18px 10px;
     height: 60px;
+    --strip-item-w: 84px;
+    --strip-item-h: 56px;
   }
 
-  .strip-item {
-    width: 84px;
-    height: 56px;
+  .viewer-nav {
+    width: 40px;
+    height: 54px;
   }
 
   .viewer-title {
