@@ -12,6 +12,12 @@
 
 ## 界面速览
 
+![应用图标：黑色精装相册 + CG 烫金字母，256 至 16 px](docs/screens/p39-01-icon-sizes.png)
+
+应用图标是一本黑色精装相册：深暖黑封面、黄铜细线框、象牙到金箔渐变的 **CG** 衬线字母、底部三层书页。
+主稿 [src-tauri/icons/cg-album-master.png](src-tauri/icons/cg-album-master.png) 由
+[tools/make-app-icon.py](tools/make-app-icon.py) 生成，可复现。
+
 ![相册时间流](docs/screens/p9-01-uniform-frames.png)
 
 ![编辑页](docs/screens/p36-01-editor-default.png)
