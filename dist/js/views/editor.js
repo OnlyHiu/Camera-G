@@ -775,10 +775,14 @@ function renderPresets(box) {
     scheduleSave();
   };
   head.querySelector('#presetClear').onclick = () => {
+    const preset = presetById(ed.params.preset?.id);
+    if (!preset) return;
+    // 取消预设 = 强度归零：回到恒等调色，几何保持不变
+    ed.params = applyPreset(ed.params, preset, 0);
     ed.params.preset = { id: '', intensity: 0 };
     pushHistory('取消预设');
+    updatePresetPanel(box);
     markDirty(null);
-    renderTab();
   };
 
   GROUPS.forEach((group) => {
@@ -792,11 +796,13 @@ function renderPresets(box) {
     PRESETS.filter((p) => p.group === group).forEach((preset) => {
       const btn = document.createElement('button');
       btn.className = `preset-card ${ed.params.preset?.id === preset.id ? 'is-active' : ''}`;
+      btn.dataset.preset = preset.id;
       btn.innerHTML = `<span class="preset-thumb"></span><span class="preset-name">${esc(preset.name)}</span>`;
       btn.onclick = () => {
         ed.params = applyPreset(ed.params, preset, 1);
         pushHistory(`预设 ${preset.name}`);
-        renderTab();
+        // 不重建面板：只切换选中态与强度回显，缩略图不重画，不会闪
+        updatePresetPanel(box);
         markDirty(null);
       };
       grid.appendChild(btn);
@@ -809,6 +815,16 @@ function renderPresets(box) {
 }
 
 let thumbTimer = null;
+
+/** 原地更新预设面板的选中态与强度，不重建 DOM（避免整组缩略图闪一下） */
+function updatePresetPanel(box) {
+  const activeId = ed.params.preset?.id || '';
+  box.querySelectorAll('.preset-card').forEach((card) => {
+    card.classList.toggle('is-active', card.dataset.preset === activeId);
+  });
+  const slider = box.querySelector('#presetIntensity');
+  if (slider) slider.value = String(Math.round((ed.params.preset?.intensity || 0) * 100));
+}
 
 function requestThumbs() {
   clearTimeout(thumbTimer);

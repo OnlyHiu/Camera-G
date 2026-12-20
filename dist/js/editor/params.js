@@ -81,6 +81,14 @@ export function applyPreset(current, preset, intensity) {
 
   const next = cloneParams(lerped);
   next.geometry = cloneParams(current.geometry);
+
+  // 曲线控制点的基底是空数组（恒等），不能按数组长度插值：
+  // 按强度把每个点的输出值从 y=x（恒等）线性拉向预设的 y。
+  for (const key of ['rgb', 'r', 'g', 'b']) {
+    const pts = patched.curves?.[key] || [];
+    next.curves[key] = t <= 0 ? [] : pts.map(([x, y]) => [x, x + (y - x) * t]);
+  }
+
   next.preset = { id: preset.id, intensity: t };
   return next;
 }
@@ -102,7 +110,10 @@ function lerpParams(a, b, t) {
     return a + (b - a) * t;
   }
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.map((v, i) => (typeof v === 'number' ? v + (b[i] - v) * t : v));
+    // 嵌套数组（例如 HSL 的 8 组 [h,s,l]）也要递归插值，
+    // 之前只处理了「数组里的数字」，整条 HSL 预设会被丢掉。
+    if (a.length === b.length) return a.map((v, i) => lerpParams(v, b[i], t));
+    return cloneParams(t >= 0.5 ? b : a);
   }
   if (a && typeof a === 'object' && b && typeof b === 'object') {
     const out = {};

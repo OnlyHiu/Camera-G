@@ -173,7 +173,7 @@ void main() {
   c *= 1.0 + u_highlights * 0.6 * clamp((l - 0.5) / 0.5, 0.0, 1.0);
   c *= 1.0 + u_shadows * 0.9 * clamp((0.5 - l) / 0.5, 0.0, 1.0);
   c *= 1.0 + u_whites * 0.8 * clamp((l - 0.65) / 0.35, 0.0, 1.0);
-  c *= 1.0 - u_blacks * 0.8 * clamp((0.35 - l) / 0.35, 0.0, 1.0);
+  c *= 1.0 + u_blacks * 0.8 * clamp((0.35 - l) / 0.35, 0.0, 1.0);
 
   c = (c - 0.5) * u_contrast + 0.5 + u_brightness;
 
@@ -202,10 +202,13 @@ void main() {
   vec3 comp = texture(u_curves, vec2(clamp(c.r, 0.0, 1.0), 0.5)).rgb;
   vec3 compG = texture(u_curves, vec2(clamp(c.g, 0.0, 1.0), 0.5)).rgb;
   vec3 compB = texture(u_curves, vec2(clamp(c.b, 0.0, 1.0), 0.5)).rgb;
+  // u_curves 的通道布局：[rgb 复合, r 单通道, g 单通道, b 单通道]
+  // comp*.r 才是 RGB 复合曲线的结果；之前误用了 compG.g / compB.b，
+  // 导致复合曲线只作用在 R 通道上（黑白预设会出现偏红）。
   c = vec3(
     texture(u_curves, vec2(comp.r, 0.5)).g,
-    texture(u_curves, vec2(compG.g, 0.5)).b,
-    texture(u_curves, vec2(compB.b, 0.5)).a
+    texture(u_curves, vec2(compG.r, 0.5)).b,
+    texture(u_curves, vec2(compB.r, 0.5)).a
   );
 
   vec3 hsl = rgb2hsl(clamp(c, 0.0, 1.0));
@@ -247,7 +250,7 @@ void main() {
   if (abs(u_vignette) > 0.0001) {
     vec2 d = v_uv - 0.5;
     float dist = length(d) / 0.7071;
-    c *= 1.0 - u_vignette * dist * dist * 0.85;
+    c *= 1.0 + u_vignette * dist * dist * 0.85;
   }
 
   c = vec3(compressCh(c.r), compressCh(c.g), compressCh(c.b));

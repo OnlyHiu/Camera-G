@@ -655,7 +655,7 @@ pub fn render(img: &DynamicImage, p: &EditParams) -> RgbImage {
                 }
                 if blacks.abs() > 0.001 {
                     let wgt = ((0.35 - luma) / 0.35).clamp(0.0, 1.0);
-                    let adj = 1.0 - blacks * 0.8 * wgt;
+                    let adj = 1.0 + blacks * 0.8 * wgt;
                     r *= adj; g *= adj; b *= adj;
                 }
 
@@ -757,7 +757,7 @@ pub fn render(img: &DynamicImage, p: &EditParams) -> RgbImage {
                     let dx = u - 0.5;
                     let dy = v - 0.5;
                     let d = (dx * dx + dy * dy).sqrt() / 0.7071;
-                    let k = 1.0 - vignette * (d * d) * 0.85;
+                    let k = 1.0 + vignette * (d * d) * 0.85;
                     r *= k; g *= k; b *= k;
                 }
 
