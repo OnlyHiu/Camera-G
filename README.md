@@ -14,7 +14,9 @@
 
 ![相册时间流](docs/screens/p9-01-uniform-frames.png)
 
-![编辑页](docs/screens/p17-01-editor-slim.png)
+![编辑页](docs/screens/p36-01-editor-default.png)
+
+![对比菜单](docs/screens/p36-02-compare-menu.png)
 
 ---
 
@@ -74,7 +76,10 @@
   「黑色 / 暗角」方向与 Lightroom 一致：负数压暗、正数提亮。
 - 几何：裁剪（自由 + 1:1 / 4:3 / 16:9 / 3:2 / 9:16）、90° 旋转、水平/垂直翻转、
   任意角、水平/垂直透视。裁剪框有 8 个把手，操作条固定在画布底部。
-- 对比：按住看原图、左右滑杆、上下分屏、历史回滚（最多 80 步）。
+- 对比：**按住图片看原图**，松开即回到调整后（鼠标 / 触屏均可，键盘按住 `\`），不需要先勾选或切模式。
+   左侧「对比」打开菜单：仅看调整后（`Esc`）/ 左右并排（`Y`）/ 上下并排（`Alt+Y`）/ 滑动分割线（`Shift+Y`）；
+   并排是两张完整画面，分割线可拖动或聚焦后用方向键 / Home / End 微调，`Esc` 先退出对比再关闭编辑页。
+   另有历史回滚（最多 80 步）。
 - **非破坏性**：编辑只保存参数（SQLite `asset_edit`），原图不改；「导出副本」按参数渲染全分辨率并入库。
 - **退出确认**：有改动时返回会询问「保存… / 不保存 / 取消」；保存会弹目录选择并导出副本，
   不保存则恢复打开时的状态。
@@ -107,7 +112,7 @@ cd src-tauri
 cargo build --release              # 只出二进制 target/release/Camera G.exe
 cargo tauri build --bundles msi    # 出 MSI 安装包
 cargo tauri build                  # 出 exe + MSI + NSIS
-cargo test                         # 124 项单元 / 集成测试
+cargo test                         # 126 项单元 / 集成测试
 ```
 
 产物：

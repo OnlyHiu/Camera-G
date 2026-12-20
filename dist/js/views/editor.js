@@ -30,6 +30,11 @@ const ed = {
   tab: 'presets',
   tool: '',
   compare: 'off',
+  slider: 0.5,
+  holdingOriginal: false,
+  holdSource: '',
+  holdPointerId: null,
+  compareMenuOpen: false,
   cropBox: null,
   cropActive: false,
   history: [],
@@ -42,7 +47,14 @@ const ed = {
   initialParams: null,
   initialHash: '',
   closing: false,
-  presetCache: null,
+};
+
+const COMPARE_MODES = ['off', 'side', 'stack', 'wipe'];
+const COMPARE_LABELS = {
+  off: '仅看调整后',
+  side: '左右并排',
+  stack: '上下并排',
+  wipe: '滑动分割线',
 };
 
 const TAB_LIST = [
@@ -106,21 +118,11 @@ export function initEditor() {
     const dir = await pickDirectory('选择导出目录');
     if (dir) $('editorDir').value = dir;
   };
-  $('editorHold').onchange = (e) => {
-    ed.compare = e.target.checked ? 'hold' : 'off';
-    updateCompare();
-  };
-
-  const stage = $('editorStage');
-  stage.addEventListener('pointerdown', () => {
-    if (ed.compare === 'hold') $('editorCanvas').style.opacity = '0';
-  });
-  window.addEventListener('pointerup', () => {
-    if (ed.compare === 'hold') $('editorCanvas').style.opacity = '1';
-  });
 
   buildTools();
   buildTabs();
+  bindHoldOriginal();
+  bindCompare();
   bindSliderDrag();
   bindCropDrag();
 
@@ -128,6 +130,7 @@ export function initEditor() {
     if (state.view === 'editor') {
       render();
       ed.curve?.draw();
+      updateToolHint();
     }
   });
 
@@ -149,17 +152,63 @@ export function initEditor() {
       applyCrop();
       return;
     }
+    if (e.key === 'Escape' && ed.compareMenuOpen) {
+      e.preventDefault();
+      closeCompareMenu();
+      return;
+    }
 
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+    if (mod && e.code === 'KeyZ' && !e.shiftKey) {
       e.preventDefault();
       undo();
-    } else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+      return;
+    }
+    if (mod && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) {
       e.preventDefault();
       redo();
-    } else if (e.key === 'Escape') {
+      return;
+    }
+    if (mod) return;
+
+    if (e.code === 'KeyY' && !ed.cropActive && !isTypingTarget(e.target)) {
+      // 与 Lightroom Classic 一致：Y 左右 / Alt+Y 上下 / Shift+Y 分割线
+      e.preventDefault();
+      if (e.shiftKey && !e.altKey) setCompare(ed.compare === 'wipe' ? 'off' : 'wipe');
+      else if (e.altKey && !e.shiftKey) setCompare(ed.compare === 'stack' ? 'off' : 'stack');
+      else if (!e.altKey && !e.shiftKey) setCompare(ed.compare === 'side' ? 'off' : 'side');
+      return;
+    }
+
+    if (e.code === 'Backslash' && !e.altKey && !e.cropActive && !isTypingTarget(e.target)) {
+      e.preventDefault();
+      if (!e.repeat) startHoldOriginal('key');
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (ed.compare !== 'off') {
+        e.preventDefault();
+        setCompare('off');
+        return;
+      }
+      releaseOriginal();
       closeEditor();
     }
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (state.view !== 'editor') return;
+    if (e.code === 'Backslash' && ed.holdSource === 'key') releaseOriginal('key');
+  });
+
+  window.addEventListener('blur', () => {
+    if (state.view !== 'editor') return;
+    releaseOriginal();
+    closeCompareMenu();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseOriginal();
   });
 }
 
@@ -173,7 +222,9 @@ function buildTools() {
   box.innerHTML = tools
     .map(
       ([key, label]) =>
-        `<button class="editor-tool" data-tool="${key}" title="${label}"><span>${label}</span></button>`
+        key === 'compare'
+          ? `<button class="editor-tool" data-tool="compare" title="对比视图" aria-haspopup="menu" aria-expanded="false"><span>${label}</span></button>`
+          : `<button class="editor-tool" data-tool="${key}" title="${label}"><span>${label}</span></button>`
     )
     .join('');
   box.onclick = (event) => {
@@ -187,16 +238,40 @@ function buildTools() {
       ed.tab = 'geometry';
       renderTabs();
       renderTab();
-    } else if (tool === 'compare') cycleCompare();
-    box.querySelectorAll('.editor-tool').forEach((el) => {
-
-    });
+    } else if (tool === 'compare') toggleCompareMenu();
   };
+}
+
+function isTypingTarget(target) {
+  const el = target instanceof Element ? target : null;
+  if (!el) return false;
+  const field = el.closest('input, textarea, select, [contenteditable="true"]');
+  if (!field) return false;
+  if (field.tagName === 'INPUT') {
+    if (field.readOnly || field.disabled) return false;
+    const type = (field.getAttribute('type') || 'text').toLowerCase();
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
+  }
+  return !field.disabled;
 }
 
 function updateToolHint() {
   const hint = $('editorHint');
-  hint.textContent = ed.cropActive ? '拖动四角裁剪；Enter 应用，Esc 取消' : '';
+  let text = '按住图片看原图';
+  if (ed.cropActive) text = '拖动四角裁剪；Enter 应用，Esc 取消';
+  else if (ed.holdingOriginal) text = '原图 · 松开回到调整后';
+  else if (ed.compare === 'side') text = '原图在左，调整后在右 · Esc 退出对比';
+  else if (ed.compare === 'stack') text = '原图在上，调整后在下 · Esc 退出对比';
+  else if (ed.compare === 'wipe') text = '拖动分割线 · Esc 退出对比';
+  hint.textContent = text;
+  hint.classList.toggle('is-emphasis', ed.holdingOriginal);
+  const stage = $('editorStage');
+  stage.classList.toggle('is-cropping', ed.cropActive);
+  // 裁剪条会随窗口宽度换行，提示语要按它的实际高度让位
+  if (ed.cropActive) {
+    const bar = $('cropBar');
+    if (bar) stage.style.setProperty('--crop-bar-h', `${bar.offsetHeight}px`);
+  }
 }
 
 function buildTabs() {
@@ -224,16 +299,15 @@ export async function openEditor(asset) {
   ed.asset = asset;
   ed.assetId = asset.id;
   ed.tab = 'presets';
-  ed.compare = 'off';
+  resetCompareState();
   ed.cropActive = false;
   ed.cropBox = null;
   ed.history = [];
   ed.historyIndex = -1;
   ed.presetCache = null;
-  $('editorHold').checked = false;
   $('editorCrop').classList.add('hidden');
   $('cropBar')?.remove();
-  $('editorSlider').classList.add('hidden');
+  $('editorStage').classList.remove('is-cropping');
   $('editorName').textContent = asset.fileName;
   $('editorDir').value = '';
   $('editorState').textContent = '载入中';
@@ -302,7 +376,6 @@ async function loadImage() {
   ed.image = loaded.bitmap;
   ed.gl.setImage(loaded.bitmap);
   $('editorOriginal').src = loaded.objectUrl;
-  $('editorOriginal').classList.remove('hidden');
 }
 
 function render() {
@@ -325,22 +398,34 @@ function positionStage() {
   const aspect = canvas.width / canvas.height;
   const rect = stage.getBoundingClientRect();
   const pad = 48;
-  const maxW = Math.max(120, rect.width - pad);
-  const maxH = Math.max(120, rect.height - pad);
+  const gap = 28;
+  const mode = ed.compare;
+  let maxW = Math.max(120, rect.width - pad);
+  let maxH = Math.max(120, rect.height - pad);
+  // 并排对比时每张各占一半，中间留出间隙；卷帘仍用整张图的尺寸
+  if (mode === 'side') maxW = Math.max(80, (maxW - gap) / 2);
+  else if (mode === 'stack') maxH = Math.max(80, (maxH - gap) / 2);
   let w = maxW;
   let h = w / aspect;
   if (h > maxH) {
     h = maxH;
     w = h * aspect;
   }
-  canvas.style.width = `${Math.round(w)}px`;
-  canvas.style.height = `${Math.round(h)}px`;
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  const dx = mode === 'side' ? (w + gap) / 2 : 0;
+  const dy = mode === 'stack' ? (h + gap) / 2 : 0;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  canvas.style.transform = dx ? `translateX(${dx}px)` : dy ? `translateY(${dy}px)` : 'none';
   const img = $('editorOriginal');
-  img.style.width = `${Math.round(w)}px`;
-  img.style.height = `${Math.round(h)}px`;
+  img.style.width = `${w}px`;
+  img.style.height = `${h}px`;
+  img.style.transform = dx ? `translateX(${-dx}px)` : dy ? `translateY(${-dy}px)` : 'none';
   const crop = $('editorCrop');
-  crop.style.width = `${Math.round(w)}px`;
-  crop.style.height = `${Math.round(h)}px`;
+  crop.style.width = `${w}px`;
+  crop.style.height = `${h}px`;
+  layoutCompare();
 }
 
 function getPath(obj, path) {
@@ -482,6 +567,7 @@ async function closeEditor() {
       URL.revokeObjectURL(ed.originalUrl);
       ed.originalUrl = '';
     }
+    resetCompareState();
     await refreshLibrary();
     showView('gallery');
     setContext('相册');
@@ -861,68 +947,272 @@ function requestThumbs() {
 
 /* ---------------- 对比 ---------------- */
 
-function cycleCompare() {
-  const order = ['off', 'hold', 'slider-v', 'split-h'];
-  ed.compare = order[(order.indexOf(ed.compare) + 1) % order.length];
-  $('editorHold').checked = ed.compare === 'hold';
+function resetCompareState() {
+  ed.compare = 'off';
+  ed.slider = 0.5;
+  ed.holdingOriginal = false;
+  ed.holdSource = '';
+  ed.holdPointerId = null;
+  ed.compareMenuOpen = false;
+  const menu = $('compareMenu');
+  menu?.classList.add('hidden');
+  $('editorStage')?.classList.remove('is-holding');
+  $('editorSlider')?.classList.add('hidden');
+  $('editorCompareTags')?.classList.add('hidden');
+  $('editorOriginal')?.classList.add('hidden');
+  const canvas = $('editorCanvas');
+  if (canvas) {
+    canvas.style.clipPath = 'none';
+    canvas.style.opacity = '';
+  }
+  const label = $('editorCompareLabel');
+  if (label) label.textContent = COMPARE_LABELS.off;
+  syncCompareMenu();
+  updateToolButtons();
+}
+
+function syncCompareMenu() {
+  const menu = $('compareMenu');
+  if (!menu) return;
+  menu.querySelectorAll('[data-compare]').forEach((btn) => {
+    const on = btn.dataset.compare === ed.compare;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-checked', String(on));
+  });
+  const trigger = $('editorTools')?.querySelector('[data-tool="compare"]');
+  if (trigger) {
+    trigger.classList.toggle('is-active', ed.compare !== 'off');
+    trigger.setAttribute('aria-expanded', String(ed.compareMenuOpen));
+  }
+}
+
+function updateToolButtons() {
+  $('editorTools')
+    .querySelectorAll('.editor-tool')
+    .forEach((el) => {
+      const active =
+        el.dataset.tool === 'crop' ? ed.cropActive : el.dataset.tool === 'compare' ? ed.compare !== 'off' : false;
+      el.classList.toggle('is-active', active);
+    });
+}
+
+function setCompare(mode) {
+  if (!COMPARE_MODES.includes(mode)) return;
+  if (ed.compare === mode) {
+    closeCompareMenu();
+    return;
+  }
+  releaseOriginal();
+  ed.compare = mode;
+  if (mode === 'wipe') ed.slider = 0.5;
+  closeCompareMenu();
   updateCompare();
-  toast(
-    {
-      off: '对比关闭',
-      hold: '按住画布看原图',
-      'slider-v': '左右对比：拖动中线',
-      'split-h': '上下对比：拖动中线',
-    }[ed.compare]
+}
+
+function toggleCompareMenu(force) {
+  const open = typeof force === 'boolean' ? force : !ed.compareMenuOpen;
+  if (open === ed.compareMenuOpen) return;
+  if (open) openCompareMenu();
+  else closeCompareMenu();
+}
+
+function openCompareMenu() {
+  const menu = $('compareMenu');
+  const trigger = $('editorTools').querySelector('[data-tool="compare"]');
+  ed.compareMenuOpen = true;
+  menu.classList.remove('hidden');
+  trigger.classList.add('is-open');
+  trigger.setAttribute('aria-expanded', 'true');
+  // 先归零再量尺寸，避免上次的位置影响防溢出计算
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  const host = menu.parentElement.getBoundingClientRect();
+  const anchor = trigger.getBoundingClientRect();
+  const box = menu.getBoundingClientRect();
+  const left = Math.min(Math.max(12, anchor.right - host.left + 10), Math.max(12, host.width - box.width - 12));
+  const top = Math.min(Math.max(12, anchor.top - host.top - 8), Math.max(12, host.height - box.height - 12));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  syncCompareMenu();
+  menu.querySelector('.compare-option.is-active')?.focus({ preventScroll: true });
+}
+
+function closeCompareMenu(restoreFocus = true) {
+  if (!ed.compareMenuOpen) return;
+  const menu = $('compareMenu');
+  const hadFocus = menu.contains(document.activeElement);
+  ed.compareMenuOpen = false;
+  menu.classList.add('hidden');
+  const trigger = $('editorTools').querySelector('[data-tool="compare"]');
+  trigger.classList.remove('is-open');
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && hadFocus) trigger.focus({ preventScroll: true });
+}
+
+function bindCompare() {
+  const menu = $('compareMenu');
+  menu.addEventListener('click', (e) => {
+    const option = e.target.closest('[data-compare]');
+    if (!option) return;
+    setCompare(option.dataset.compare);
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const items = [...menu.querySelectorAll('[data-compare]')];
+    const index = items.indexOf(document.activeElement);
+    items[(index + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!ed.compareMenuOpen) return;
+      if (menu.contains(e.target)) return;
+      if (e.target.closest?.('[data-tool="compare"]')) return;
+      closeCompareMenu(false);
+    },
+    true
   );
 }
 
+/** 原图预览是临时状态：没有勾选、没有常驻模式，松开就回到调整后 */
+function startHoldOriginal(source) {
+  if (ed.holdingOriginal || ed.compare !== 'off' || ed.cropActive) return false;
+  ed.holdingOriginal = true;
+  ed.holdSource = source;
+  updateCompare();
+  return true;
+}
+
+function releaseOriginal(source) {
+  if (!ed.holdingOriginal) return;
+  if (source && ed.holdSource !== source) return;
+  ed.holdingOriginal = false;
+  ed.holdSource = '';
+  ed.holdPointerId = null;
+  updateCompare();
+}
+
+function bindHoldOriginal() {
+  const canvas = $('editorCanvas');
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.isPrimary === false) return;
+    if (!startHoldOriginal('pointer')) return;
+    ed.holdPointerId = e.pointerId;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* 合成事件没有真实指针，靠 window 上的 pointerup 兜底 */
+    }
+  });
+  const endPointer = (e) => {
+    if (ed.holdSource !== 'pointer') return;
+    if (e && e.pointerId !== undefined && ed.holdPointerId !== null && e.pointerId !== ed.holdPointerId) return;
+    releaseOriginal('pointer');
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('lostpointercapture', endPointer);
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', (e) => {
+    if (ed.holdingOriginal) e.preventDefault();
+  });
+}
+
 function updateCompare() {
+  const mode = ed.compare;
   const original = $('editorOriginal');
   const slider = $('editorSlider');
   const canvas = $('editorCanvas');
-  const labels = { off: '对比关闭', hold: '按住看原图', 'slider-v': '左右对比', 'split-h': '上下对比' };
-  $('editorCompareLabel').textContent = labels[ed.compare];
-  original.classList.toggle('hidden', ed.compare === 'off');
-  slider.classList.toggle('hidden', ed.compare !== 'slider-v' && ed.compare !== 'split-h');
+  $('editorCompareLabel').textContent = ed.holdingOriginal ? '原图' : COMPARE_LABELS[mode] || COMPARE_LABELS.off;
+  $('editorStage').classList.toggle('is-holding', ed.holdingOriginal);
+  original.classList.toggle('hidden', mode === 'off' && !ed.holdingOriginal);
+  slider.classList.toggle('hidden', mode !== 'wipe');
   canvas.style.clipPath = 'none';
+  syncCompareMenu();
+  updateToolButtons();
+  updateToolHint();
+  if (canvas.width) positionStage();
+}
 
-  if (ed.compare === 'slider-v') {
-    canvas.style.clipPath = `inset(0 0 0 ${ed.slider * 100}%)`;
-    slider.style.left = `${ed.slider * 100}%`;
-    slider.style.top = '0';
-    slider.style.height = '100%';
-    slider.style.width = '1px';
-  } else if (ed.compare === 'split-h') {
-    canvas.style.clipPath = `inset(${ed.slider * 100}% 0 0 0)`;
-    slider.style.left = '0';
-    slider.style.right = '0';
-    slider.style.top = `${ed.slider * 100}%`;
-    slider.style.width = '100%';
-    slider.style.height = '1px';
+/** 对比视图的几何：卷帘线贴着画布边缘，并排标签跟着两张图的位置走 */
+function layoutCompare() {
+  const stage = $('editorStage');
+  const canvas = $('editorCanvas');
+  const original = $('editorOriginal');
+  const slider = $('editorSlider');
+  const tags = $('editorCompareTags');
+  if (!canvas.width) return;
+  const mode = ed.compare;
+  const sRect = stage.getBoundingClientRect();
+  const cRect = canvas.getBoundingClientRect();
+  canvas.style.clipPath = mode === 'wipe' ? `inset(0 0 0 ${ed.slider * 100}%)` : 'none';
+
+  if (mode === 'wipe') {
+    slider.style.left = `${cRect.left - sRect.left + cRect.width * ed.slider}px`;
+    slider.style.top = `${cRect.top - sRect.top}px`;
+    slider.style.height = `${cRect.height}px`;
+    slider.style.width = '28px';
+    slider.setAttribute('aria-valuenow', String(Math.round(ed.slider * 100)));
+  }
+
+  const twoUp = mode === 'side' || mode === 'stack';
+  tags.classList.toggle('hidden', !twoUp);
+  if (twoUp) {
+    const oRect = original.getBoundingClientRect();
+    const tagOriginal = $('editorTagOriginal');
+    const tagEdited = $('editorTagEdited');
+    tagOriginal.style.left = `${oRect.left - sRect.left + 10}px`;
+    tagOriginal.style.top = `${oRect.top - sRect.top + 10}px`;
+    tagEdited.style.left = `${cRect.left - sRect.left + 10}px`;
+    tagEdited.style.top = `${cRect.top - sRect.top + 10}px`;
   }
 }
 
 function bindSliderDrag() {
   const slider = $('editorSlider');
-  const stage = $('editorStage');
   let dragging = false;
-  const move = (clientX, clientY) => {
-    const rect = stage.getBoundingClientRect();
-    const value =
-      ed.compare === 'split-h' ? (clientY - rect.top) / rect.height : (clientX - rect.left) / rect.width;
-    ed.slider = Math.min(1, Math.max(0, value));
+  const sync = (clientX) => {
+    const rect = $('editorCanvas').getBoundingClientRect();
+    if (!rect.width) return;
+    ed.slider = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     updateCompare();
   };
   slider.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     dragging = true;
-    slider.setPointerCapture(e.pointerId);
+    try {
+      slider.setPointerCapture(e.pointerId);
+    } catch {
+      /* 同上 */
+    }
     e.preventDefault();
   });
   slider.addEventListener('pointermove', (e) => {
-    if (dragging) move(e.clientX, e.clientY);
+    if (dragging) sync(e.clientX);
   });
-  slider.addEventListener('pointerup', () => {
+  const stop = () => {
     dragging = false;
+  };
+  slider.addEventListener('pointerup', stop);
+  slider.addEventListener('pointercancel', stop);
+  slider.addEventListener('lostpointercapture', stop);
+  slider.addEventListener('keydown', (e) => {
+    if (ed.compare !== 'wipe') return;
+    const step = e.shiftKey ? 0.1 : 0.02;
+    let next = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = ed.slider - step;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = ed.slider + step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 1;
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ed.slider = Math.min(1, Math.max(0, next));
+    updateCompare();
   });
 }
 
@@ -934,11 +1224,13 @@ function toggleCrop() {
 }
 
 function startCrop() {
+  closeCompareMenu(false);
+  if (ed.compare !== 'off') setCompare('off');
   ed.cropActive = true;
   $('editorCrop').classList.remove('hidden');
   ed.cropBox = { x: 0, y: 0, w: 1, h: 1 };
   drawCrop();
-  updateCropButton();
+  updateToolButtons();
   updateToolHint();
 }
 
@@ -946,14 +1238,8 @@ function cancelCrop() {
   ed.cropActive = false;
   $('editorCrop').classList.add('hidden');
   $('cropBar')?.remove();
-  updateCropButton();
+  updateToolButtons();
   updateToolHint();
-}
-
-function updateCropButton() {
-  $('editorTools')
-    .querySelectorAll('.editor-tool')
-    .forEach((el) => el.classList.toggle('is-active', el.dataset.tool === 'crop' && ed.cropActive));
 }
 
 function drawCrop() {

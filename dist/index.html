@@ -454,7 +454,6 @@
               <button class="pill" id="editorUndo" disabled>撤销</button>
               <button class="pill" id="editorRedo" disabled>重做</button>
               <button class="pill" id="editorReset">重置</button>
-              <label class="check"><input type="checkbox" id="editorHold" /><span>按住看原图</span></label>
               <button class="pill pill-primary" id="editorExport">导出副本</button>
             </header>
 
@@ -465,7 +464,11 @@
                 <img class="editor-original hidden" id="editorOriginal" alt="" />
                 <canvas class="editor-canvas" id="editorCanvas"></canvas>
                 <div class="editor-crop hidden" id="editorCrop"></div>
-                <div class="editor-slider hidden" id="editorSlider"></div>
+                <div class="editor-compare-tags hidden" id="editorCompareTags" aria-hidden="true">
+                  <span class="compare-tag" id="editorTagOriginal">原图</span>
+                  <span class="compare-tag" id="editorTagEdited">调整后</span>
+                </div>
+                <div class="editor-slider hidden" id="editorSlider" role="slider" aria-label="对比分割线" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0"></div>
                 <p class="editor-hint label" id="editorHint"></p>
               </div>
 
@@ -487,8 +490,33 @@
             <footer class="editor-bottom">
               <span class="label label-lat" id="editorDims"></span>
               <span class="spacer"></span>
-              <span class="label label-lat" id="editorCompareLabel">对比关闭</span>
+              <span class="label label-lat" id="editorCompareLabel">仅看调整后</span>
             </footer>
+
+            <div class="compare-menu hidden" id="compareMenu" role="menu" aria-label="对比视图">
+              <div class="compare-menu-title" aria-hidden="true">对比视图</div>
+              <button type="button" class="compare-option" role="menuitemradio" aria-checked="true" data-compare="off">
+                <span class="compare-option-mark" aria-hidden="true"></span>
+                <span class="compare-option-label">仅看调整后</span>
+                <kbd>Esc</kbd>
+              </button>
+              <button type="button" class="compare-option" role="menuitemradio" aria-checked="false" data-compare="side">
+                <span class="compare-option-mark" aria-hidden="true"></span>
+                <span class="compare-option-label">左右并排</span>
+                <kbd>Y</kbd>
+              </button>
+              <button type="button" class="compare-option" role="menuitemradio" aria-checked="false" data-compare="stack">
+                <span class="compare-option-mark" aria-hidden="true"></span>
+                <span class="compare-option-label">上下并排</span>
+                <kbd>Alt+Y</kbd>
+              </button>
+              <button type="button" class="compare-option" role="menuitemradio" aria-checked="false" data-compare="wipe">
+                <span class="compare-option-mark" aria-hidden="true"></span>
+                <span class="compare-option-label">滑动分割线</span>
+                <kbd>Shift+Y</kbd>
+              </button>
+              <div class="compare-menu-foot"><kbd>\</kbd><span>按住图片看原图，松开恢复</span></div>
+            </div>
           </div>
         </section>
 
