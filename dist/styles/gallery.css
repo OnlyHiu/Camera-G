@@ -40,16 +40,13 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  row-gap: 2px;
   flex: 1 1 240px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chips::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
 }
 
 .chip {
+  flex: none;
   height: 26px;
   padding: 0 10px;
   border: 1px solid transparent;

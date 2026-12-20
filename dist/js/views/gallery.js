@@ -45,6 +45,7 @@ export function initGallery() {
   search.addEventListener('input', () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => {
+      scrollEl.scrollTop = 0;
       library.setFilter({ q: search.value.trim() });
     }, 260);
   });
@@ -288,7 +289,6 @@ function weekdayOf(key) {
 
 function renderChips() {
   const box = $('filterChips');
-  const index = state.library.index;
   const f = state.library.filters;
   const chips = [];
 
@@ -311,36 +311,16 @@ function renderChips() {
     chips.push({ key: `year:${f.year}`, label: f.year, active: true });
   }
 
-  if (index?.devices?.length) {
-    for (const device of index.devices.slice(0, 3)) {
-      chips.push({
-        key: `device:${device.key}`,
-        label: deviceLabel(device.key),
-        active: f.device === device.key,
-      });
-    }
-  }
-
+  // 这里只保留内容类型 / 收藏 / 年份等常用筛选；不再按设备生成「相机 / 大疆 / Apple」
+  // 这类标签（设备只取数量前 3，既占位置又不完整）。设备信息仍在右侧信息栏与搜索里。
   box.innerHTML = chips
     .map(
       (chip) =>
-        `<button class="chip ${chip.active ? 'is-active' : ''}" data-key="${esc(chip.key)}">${esc(
-          chip.label
-        )}</button>`
+        `<button class="chip ${chip.active ? 'is-active' : ''}" data-key="${esc(chip.key)}" aria-pressed="${
+          chip.active
+        }">${esc(chip.label)}</button>`
     )
     .join('');
-}
-
-function deviceLabel(key) {
-  return (
-    {
-      dji: '大疆',
-      apple: 'Apple',
-      gopro: 'GoPro',
-      insta360: 'Insta360',
-      camera: '相机',
-    }[key] || key
-  );
 }
 
 function onChipClick(event) {
@@ -372,13 +352,6 @@ function onChipClick(event) {
     library.setFilter({ year: null, month: null });
     return;
   }
-  if (key.startsWith('device:')) {
-    const device = key.slice(7);
-    library.setFilter({
-      device: state.library.filters.device === device ? null : device,
-    });
-    return;
-  }
 
   const map = {
     photo: { kind: 'photo', favorites: false },
@@ -387,7 +360,11 @@ function onChipClick(event) {
     pano: { kind: 'pano', favorites: false },
     fav: { kind: null, favorites: true },
   };
-  if (map[key]) library.setFilter({ ...map[key], year: null, month: null });
+  if (map[key]) {
+    // 换筛选后从第一屏开始看，别停在上一组结果的中段
+    scrollEl.scrollTop = 0;
+    library.setFilter({ ...map[key], year: null, month: null });
+  }
 }
 
 function onDensityClick(event) {
@@ -421,7 +398,6 @@ function updateTitle() {
   if (f.kind === 'video') parts.push('视频');
   if (f.kind === 'raw') parts.push('RAW');
   if (f.kind === 'pano') parts.push('全景');
-  if (f.device) parts.push(deviceLabel(f.device));
   if (f.q) parts.push(`“${f.q}”`);
 
   name.textContent = parts.length ? parts.join(' · ') : '全部照片';
@@ -658,7 +634,7 @@ function renderEmpty() {
   } else if (hasAny) {
     kicker.textContent = 'Empty';
     title.textContent = '这个范围里没有照片';
-    body.textContent = '试试切换年份或设备。';
+    body.textContent = '换个年份，或点「全部」看看其他照片。';
     action.textContent = '回到全部';
     action.dataset.action = 'all';
   } else {
