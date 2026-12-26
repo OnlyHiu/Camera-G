@@ -116,6 +116,10 @@ async function saveSettings() {
 function bind() {
   $('btnSaveSettings').onclick = guard(saveSettings);
 
+  $('btnDefaultApps').onclick = guard(async () => {
+    await invoke('open_default_apps_settings');
+  });
+
   $('btnClearCache').onclick = guard(async () => {
     const removed = await invoke('clear_cache');
     state.thumbCache.clear();

@@ -20,6 +20,8 @@ let viewerImageToken = 0;
 let stripRaf = 0;
 let viewerResizeRaf = 0;
 let showToken = 0;
+/** true = 从资源管理器直接打开的散图：只显示这一张，没有胶片条 / 上一张下一张 */
+let looseView = false;
 
 /* 胶片条是虚拟列表：DOM 里只保留视口附近的十几张，数据按块从后端取，
  * 所以 14k 张的相册也能用滚轮一直往后翻，而不会建 14k 个节点。 */
@@ -102,11 +104,23 @@ export function isViewerOpen() {
   return state.viewer.open;
 }
 
-export async function openViewer(id) {
+async function startViewer(id, loose) {
+  looseView = loose;
   resetStrip();
   state.viewer.open = true;
+  $('viewer').classList.toggle('is-loose', loose);
   $('viewer').classList.remove('hidden');
   await show(id);
+}
+
+/** 相册里的图片：正常查看器（胶片条、左右切图） */
+export function openViewer(id) {
+  return startViewer(id, false);
+}
+
+/** 未导入相册的外部图片：单张查看（同一套查看器 / 编辑 / 导出能力，不显示相邻关系） */
+export function openLooseViewer(id) {
+  return startViewer(id, true);
 }
 
 async function show(id) {
@@ -122,11 +136,16 @@ async function show(id) {
   if (token !== showToken) return;
   current = detail;
   state.viewer.id = id;
-  const around = await invoke('asset_neighbors', { id, filters: state.library.filters }).catch(
-    () => null
-  );
-  if (token !== showToken) return;
-  neighbors = around;
+  if (looseView) {
+    // 散图不在相册的筛选结果里，不能拿相册的 prev/next 和 position；单张模式不显示导航。
+    neighbors = null;
+  } else {
+    const around = await invoke('asset_neighbors', { id, filters: state.library.filters }).catch(
+      () => null
+    );
+    if (token !== showToken) return;
+    neighbors = around;
+  }
   resetZoom();
   render();
 }
@@ -135,6 +154,8 @@ function close() {
   showToken += 1;
   state.viewer.open = false;
   $('viewer').classList.add('hidden');
+  looseView = false;
+  $('viewer').classList.remove('is-loose');
   const video = $('viewerVideo');
   if (video) {
     try {
@@ -175,6 +196,7 @@ function render() {
   viewerImageToken += 1;
   const loadToken = viewerImageToken;
 
+  $('viewer').classList.toggle('is-loose', looseView);
   hint.classList.add('hidden');
   hint.innerHTML = '';
 
@@ -209,19 +231,23 @@ function render() {
   if (asset.durationMs) rows.splice(1, 0, ['时长', formatDuration(asset.durationMs)]);
   if (asset.codec) rows.push(['编码', asset.codec.toUpperCase()]);
   if (asset.edited || asset.editHash) rows.push(['编辑', '已调色（原图未改动）']);
+  if (looseView) rows.push(['相册', '未导入 · 单张查看']);
 
   $('viewerMeta').innerHTML = rows
     .map(([key, value]) => `<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`)
     .join('');
 
   $('viewerPath').textContent = asset.path;
-  $('viewerPos').textContent = neighbors
-    ? `${neighbors.position} / ${neighbors.total}`
-    : '';
+  $('viewerPos').textContent = looseView
+    ? '单张'
+    : neighbors
+      ? `${neighbors.position} / ${neighbors.total}`
+      : '';
   $('viewerPrev').disabled = !neighbors?.prev;
   $('viewerNext').disabled = !neighbors?.next;
   $('viewerShot').classList.toggle('hidden', !isVideo);
   $('viewerEdit').classList.toggle('hidden', isVideo);
+  $('viewerFav').classList.toggle('hidden', looseView);
   updateFavButton();
 
   renderStrip();
@@ -424,6 +450,12 @@ function measureStrip(stripEl) {
 function renderStrip() {
   const stripEl = $('viewerStrip');
   const track = $('viewerStripTrack');
+  if (looseView) {
+    // 散图没有同一筛选结果的邻居，收起胶片条；舞台 / 信息栏自动占满空出的行
+    resetStrip();
+    stripEl.classList.add('hidden');
+    return;
+  }
   const library = state.library.items || [];
   const total = Number(neighbors?.total) > 0 ? Number(neighbors.total) : library.length;
   const position = Number(neighbors?.position);
@@ -633,7 +665,7 @@ async function captureVideoFrame() {
 }
 
 async function toggleFavorite() {
-  if (!current) return;
+  if (!current || looseView) return;
   const on = ((Number(current.flags) || 0) & 1) === 0;
   try {
     await invoke('set_flag', { ids: [current.id], flag: 'favorite', on });

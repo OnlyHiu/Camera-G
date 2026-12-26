@@ -44,6 +44,13 @@
 ### 查看器
 
 - 双击打开，`←/→` 切换、`Esc` 关闭、滚轮缩放（1–6×）、放大后拖拽平移、双击切 1×/2.5×。
+- **从资源管理器直接打开图片**：安装 MSI 后，右键图片 →「打开方式」里会出现 Camera G，
+  也可以在 Windows 默认应用里把它设为 JPG / PNG / GIF / WebP / BMP / TIFF / HEIC / AVIF / RAW 的默认程序。
+- **所在目录没导入相册也能打开**：双击图片会直接把对应文件显示在查看器里（`单张` 模式：无胶片条 / 上一张下一张，
+  不出现在相册时间流里，不移动、不改写文件，也不会添加它的文件夹）。Esc 关闭后回到相册；
+  之后若导入该文件夹，同一文件会变成正常库内条目，再打开时恢复胶片条与相邻图片。
+- 应用已在运行时再次双击别的图片：复用同一个窗口切换到新图（单实例），不会开第二个进程；
+  已在索引里的图片走正常查看器，未导入的走单张模式。路径可含空格 / 中文；非图片文件会给出「暂不支持打开这种文件」提示。
 - 「上一张 / 下一张」是贴在画面左右两侧的箭头按钮，**只在鼠标移到画面上时出现**，移到信息栏或胶片条即隐藏；
   竖图放在两侧留白里，横图叠在画面内侧，放大 / 平移后跟着可见画面走；到头的那一侧变淡且不可点。
 - 图像为 **2560 px 预览**；有编辑时显示调色版，与原图对比一致。
@@ -101,6 +108,7 @@
 ### 设置
 
 - 四套主题：展厅（深色）、暖石、桉树、茶纸；只换颜色/字体/圆角，功能不变。
+- 「默认图片查看器」：说明已注册的图片类型与打开方式，一键「打开 Windows 默认应用设置」。
 - 相册库根列表与移除；缩略图缓存统计与清理；数据目录/索引/策略路径；版本信息。
 
 ---
@@ -110,6 +118,8 @@
 下载 `Camera G_0.2.0_x64_zh-CN.msi` 双击安装：
 
 - 应用名 / 开始菜单 / 桌面快捷方式均为 **Camera G**，装到 `%ProgramFiles%\Camera G`；
+- 安装会注册图片「打开方式」候选：`JPG / PNG / GIF / WebP / BMP / TIFF / HEIC / AVIF / RAW`（20 种扩展名）。
+  不会改写你现有的默认图片程序；要用 Camera G 默认打开，请在 Windows 设置 → 默认应用里选择它（设置页有快捷按钮）。
 - per-machine 安装，需要管理员权限；
 - 安装包未签名，Windows 可能提示 SmartScreen，选择「更多信息 → 仍要运行」。
 
@@ -125,7 +135,7 @@ cd src-tauri
 cargo build --release              # 只出二进制 target/release/Camera G.exe
 cargo tauri build --bundles msi    # 出 MSI 安装包
 cargo tauri build                  # 出 exe + MSI + NSIS
-cargo test                         # 128 项单元 / 集成测试
+cargo test                         # 132 项单元 / 集成测试
 ```
 
 产物：
@@ -213,6 +223,7 @@ asset_neighbors`）、库根（`library_roots / library_add_root / library_remov
 相册（`albums_list / album_create / album_add / album_remove …`）、整理
 （`preview_library / preview_sort / execute_sort / undo_last / list_undo_batches`）、
 设置与缓存（`get_settings / save_settings / thumb_stats / thumb_gc / clear_cache`）、
+资源管理器打开（`open_file_path / take_open_requests / open_default_apps_settings`）、
 编辑（`edit_get / edit_save / edit_reset / edit_export`）。
 
 ---

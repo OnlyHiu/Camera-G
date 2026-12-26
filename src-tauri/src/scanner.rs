@@ -193,6 +193,21 @@ pub fn scan(
     Ok(entries)
 }
 
+/// 从资源管理器直接打开、但所在目录尚未导入相册的单张图片。
+///
+/// 只为查看 / 编辑建一条资产记录：`root_id = 0` 不是任何库根，所以不会出现在
+/// 时间流、胶片条、整理台或 HUD 计数里；文件以后被正常导入时，scanner 的按路径
+/// upsert 会把它接管成真正的库内资产（同一个 id，原来的编辑记录继续有效）。
+pub fn external_asset(path: &Path) -> Result<Asset, String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("无法确定文件所在目录: {}", path.display()))?;
+    let known: std::collections::HashMap<String, Asset> = std::collections::HashMap::new();
+    build_entry(0, parent, path, &known)
+        .map(|(_, asset)| asset)
+        .ok_or_else(|| format!("无法读取该文件: {}", path.display()))
+}
+
 fn build_entry(
     root_id: i64,
     root: &Path,

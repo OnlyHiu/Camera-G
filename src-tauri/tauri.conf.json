@@ -45,7 +45,33 @@
     "longDescription": "根据 EXIF 时间和自定义策略，自动整理本地照片",
     "windows": {
       "wix": {
-        "language": ["zh-CN"]
+        "language": ["zh-CN"],
+        "fragmentPaths": ["windows/file-associations.wxs"],
+        "componentRefs": [
+          "CameraGFileClass",
+          "CameraGCapabilities",
+          "CameraGRegisteredApplication",
+          "CameraGOpenWithJpg",
+          "CameraGOpenWithJpeg",
+          "CameraGOpenWithPng",
+          "CameraGOpenWithGif",
+          "CameraGOpenWithWebp",
+          "CameraGOpenWithBmp",
+          "CameraGOpenWithTif",
+          "CameraGOpenWithTiff",
+          "CameraGOpenWithHeic",
+          "CameraGOpenWithHeif",
+          "CameraGOpenWithAvif",
+          "CameraGOpenWithDng",
+          "CameraGOpenWithArw",
+          "CameraGOpenWithCr2",
+          "CameraGOpenWithCr3",
+          "CameraGOpenWithNef",
+          "CameraGOpenWithOrf",
+          "CameraGOpenWithRaf",
+          "CameraGOpenWithRw2",
+          "CameraGOpenWithPef"
+        ]
       }
     }
   }

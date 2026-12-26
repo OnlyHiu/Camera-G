@@ -16,6 +16,15 @@
   display: none;
 }
 
+/* 单张查看（从资源管理器打开、未导入相册的散图）：没有胶片条，舞台把这一行让出来 */
+.viewer.is-loose {
+  grid-template-rows: auto minmax(0, 1fr) 0px;
+}
+
+.viewer.is-loose .viewer-nav {
+  display: none;
+}
+
 .viewer-top {
   grid-column: 1 / -1;
   grid-row: 1;
@@ -372,6 +381,10 @@
   .viewer {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 34vh) 96px;
+  }
+
+  .viewer.is-loose {
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 34vh) 0px;
   }
 
   .viewer-top {

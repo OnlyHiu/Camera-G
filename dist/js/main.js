@@ -4,7 +4,7 @@
  */
 
 import { $, esc } from './core/dom.js';
-import { hasTauri, invoke } from './core/api.js';
+import { hasTauri, invoke, listen } from './core/api.js';
 import { setDeskStep, showView } from './core/router.js';
 import { toast } from './ui/toast.js';
 import { dismissLoader } from './ui/loader.js';
@@ -12,10 +12,35 @@ import { refreshHud } from './ui/hud.js';
 import { initDesk, loadRules, loadUndo, refreshButtons } from './views/desk.js';
 import { initSettings, loadSettings } from './views/settings.js';
 import { initGallery } from './views/gallery.js';
-import { initViewer } from './views/viewer.js';
+import { initViewer, openLooseViewer, openViewer } from './views/viewer.js';
 import { initAlbums } from './views/albums.js';
 import { initImport } from './views/import.js';
 import { initEditor } from './views/editor.js';
+
+let openChain = Promise.resolve();
+
+async function openPathInViewer(path) {
+  try {
+    const target = await invoke('open_file_path', { path });
+    if (!target?.id) return;
+    if (target.loose) await openLooseViewer(target.id);
+    else await openViewer(target.id);
+  } catch (error) {
+    toast(`无法打开 ${path}：${String(error)}`, 'err');
+  }
+}
+
+/** 后端队列里的「外部打开」请求：冷启动参数与单实例转发都走这一条路 */
+function pumpOpenRequests() {
+  openChain = openChain
+    .then(async () => {
+      const paths = await invoke('take_open_requests');
+      if (!Array.isArray(paths)) return;
+      for (const path of paths) await openPathInViewer(path);
+    })
+    .catch((error) => console.error('open requests', error));
+  return openChain;
+}
 
 function bindShell() {
   $('nav').addEventListener('click', (event) => {
@@ -42,6 +67,16 @@ async function boot() {
   showView('gallery');
   refreshHud();
   refreshButtons();
+
+  if (hasTauri()) {
+    try {
+      await listen('open-file', () => {
+        pumpOpenRequests();
+      });
+    } catch (error) {
+      console.error('listen open-file', error);
+    }
+  }
 
   // 兜底：任何一步卡住都不让幕布挡住界面
   const fallback = window.setTimeout(() => dismissLoader(0), 4000);
@@ -85,6 +120,7 @@ async function boot() {
   refreshButtons();
   window.clearTimeout(fallback);
   dismissLoader();
+  await pumpOpenRequests();
 }
 
 window.addEventListener('DOMContentLoaded', boot);

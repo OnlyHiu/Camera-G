@@ -3,6 +3,7 @@
 mod catalog;
 mod commands;
 mod edit;
+mod entry;
 mod executor;
 mod metadata;
 mod policy;
@@ -12,10 +13,38 @@ mod thumbs;
 mod undo;
 
 use scanner::AppState;
-use tauri::Manager;
+use std::path::{Path, PathBuf};
+use tauri::{Emitter, Manager};
+
+/// 把命令行 / 单实例转发过来的文件路径压进队列，等前端来取。
+fn queue_files(app: &tauri::AppHandle, files: Vec<PathBuf>) -> bool {
+    if files.is_empty() {
+        return false;
+    }
+    let queue = app.state::<entry::OpenQueue>();
+    for path in files {
+        queue.push(path.to_string_lossy().into_owned());
+    }
+    true
+}
+
+fn focus_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 fn main() {
     tauri::Builder::default()
+        // 单实例必须最先注册：再次双击图片时，第二次启动的参数（argv 里带图片路径）
+        // 会被转发给已在运行的窗口，而不是再开一个对着同一份 catalog.db 的进程。
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            queue_files(app, entry::file_args(&args, Path::new(&cwd)));
+            let _ = app.emit("open-file", ());
+            focus_main(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // 关键：协议回调默认在 WebView 的 UI 线程上执行。解码一张 24MP 照片要几百毫秒，
@@ -50,6 +79,11 @@ fn main() {
             };
             std::fs::create_dir_all(&dir).ok();
             app.manage(AppState::new(dir)?);
+            app.manage(entry::OpenQueue::default());
+            // 冷启动时双击文件 /「打开方式」会把图片路径作为第一个参数传进来。
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let args: Vec<String> = std::env::args().collect();
+            queue_files(app.handle(), entry::file_args(&args, &cwd));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -96,6 +130,9 @@ fn main() {
             commands::thumb_gc,
             commands::diagnose_file,
             commands::open_external,
+            commands::open_file_path,
+            commands::take_open_requests,
+            commands::open_default_apps_settings,
             // 编辑
             commands::edit_get,
             commands::edit_save,

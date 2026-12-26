@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!--
+      Camera G 的图片文件关联（只注册为「打开方式」/ 默认应用的候选，不抢用户现有的默认程序）。
+      为什么要手写：Tauri 2 自带的 bundle.fileAssociations 在 MSI 里只生成 advertised ProgId，
+      Windows 11 的「打开方式」/ 默认应用并不列出；这里写标准的 ProgID + OpenWithProgids +
+      RegisteredApplications / Capabilities（MS Learn: How to include an application on the Open with dialog）。
+      在 Windows 设置 → 默认应用里选中 Camera G 后，双击图片会把文件路径作为 argv[1] 传给 Camera G.exe。
+    -->
+    <DirectoryRef Id="TARGETDIR">
+      <!-- 所有图片共用的 ProgID -->
+      <Component Id="CameraGFileClass" Guid="F46C70F1-67FF-461E-80AA-5FF4A566D9AF">
+        <RegistryKey Root="HKLM" Key="Software\Classes\CameraG.Image" ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Camera G 图片" KeyPath="yes" />
+          <RegistryValue Name="FriendlyTypeName" Type="string" Value="Camera G 图片" />
+          <RegistryKey Key="DefaultIcon">
+            <RegistryValue Type="string" Value="[INSTALLDIR]Camera G.exe,0" />
+          </RegistryKey>
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLDIR]Camera G.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+
+      <!-- Windows 设置 → 应用 → 默认应用里列出 Camera G 及支持的图片类型 -->
+      <Component Id="CameraGCapabilities" Guid="59FBBCEE-FB47-4FC5-9419-3D0C91E637E6">
+        <RegistryKey Root="HKLM" Key="Software\Camera G\Capabilities" ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes">
+          <RegistryValue Name="ApplicationName" Type="string" Value="Camera G" KeyPath="yes" />
+          <RegistryValue Name="ApplicationDescription" Type="string" Value="本地相册与图片查看器" />
+          <RegistryValue Name="ApplicationIcon" Type="string" Value="[INSTALLDIR]Camera G.exe,0" />
+          <RegistryKey Key="FileAssociations">
+            <RegistryValue Name=".jpg" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".jpeg" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".png" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".gif" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".webp" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".bmp" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".tif" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".tiff" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".heic" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".heif" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".avif" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".dng" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".arw" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".cr2" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".cr3" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".nef" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".orf" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".raf" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".rw2" Type="string" Value="CameraG.Image" />
+            <RegistryValue Name=".pef" Type="string" Value="CameraG.Image" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+      <Component Id="CameraGRegisteredApplication" Guid="B8C1E1B0-1CF5-43B5-B274-976A8C1958C6">
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Camera G" Type="string"
+                       Value="Software\Camera G\Capabilities" KeyPath="yes" />
+      </Component>
+
+      <!-- 每类图片的 OpenWithProgids：右键 →「打开方式」能直接看到 Camera G -->
+      <Component Id="CameraGOpenWithJpg" Guid="825F4B76-CCBF-4861-8FF1-1744F4199147">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.jpg\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithJpeg" Guid="E7033477-F920-4704-836A-EDAC0BF2242F">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.jpeg\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithPng" Guid="B9673395-BC1A-4664-B7D0-E5A7E113DAF9">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.png\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithGif" Guid="90051DCC-6B50-4BF4-B7D1-786076A0A265">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.gif\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithWebp" Guid="9324344D-EB37-4F0C-9103-2C8104E15362">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.webp\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithBmp" Guid="1638362F-C94C-4CFE-A7EC-88CD9B8A9411">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.bmp\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithTif" Guid="4E4C3E60-7038-468C-A877-130C90DA0B5E">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tif\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithTiff" Guid="7C45F2EC-2999-4DC3-AB7B-6CA80FE7C221">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.tiff\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithHeic" Guid="952FDD13-F006-4BCF-A340-9450BB22FB46">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.heic\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithHeif" Guid="92CCE542-A474-49EF-9B38-EC5643A9B0D4">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.heif\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithAvif" Guid="076CD236-7D38-42AA-B784-A77AA8C8FAFB">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.avif\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithDng" Guid="2F03D1E9-5D13-4CCD-A836-49367F455C09">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.dng\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithArw" Guid="020D246A-DDBF-44C0-BCC3-CBAC14C4457A">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.arw\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithCr2" Guid="146F614A-B3C7-4296-8E78-27725C2A5D93">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cr2\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithCr3" Guid="1D5854BA-1485-446C-A173-D08EB6287C01">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.cr3\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithNef" Guid="9054BDF5-B1C8-40EC-B047-4AC85DFBA2A2">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.nef\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithOrf" Guid="FA50E931-F86B-43B1-BC8D-F21653EADA1C">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.orf\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithRaf" Guid="C9397900-0E34-4FDF-9862-E6D8DD4736D9">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.raf\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithRw2" Guid="9B06D766-CF97-4CBD-ABC2-6DAA76E1D26B">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.rw2\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+      <Component Id="CameraGOpenWithPef" Guid="9E3927A9-3B34-47DA-814E-0D0D032AD8BD">
+        <RegistryValue Root="HKLM" Key="Software\Classes\.pef\OpenWithProgids" Name="CameraG.Image" Type="string" Value="" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

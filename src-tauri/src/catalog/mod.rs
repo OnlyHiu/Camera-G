@@ -527,6 +527,28 @@ impl Db {
         }
     }
 
+    /// 按文件路径找资产：大小写不敏感，并容错 `/` 与 `\\` 混用。
+    /// 资源管理器「打开方式」传来的路径不一定与扫描时写入的字符串逐字节相同。
+    pub fn asset_by_path(&self, path: &str) -> Result<Option<Asset>, String> {
+        let conn = self.conn()?;
+        let sql = format!(
+            "SELECT {} FROM asset
+             WHERE path = ?1 COLLATE NOCASE
+                OR REPLACE(path, '/', '\\') = REPLACE(?1, '/', '\\') COLLATE NOCASE
+             LIMIT 1",
+            ASSET_COLUMNS
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query_map(params![path], row_to_asset)
+            .map_err(|e| e.to_string())?;
+        match rows.next() {
+            Some(Ok(a)) => Ok(Some(a)),
+            Some(Err(e)) => Err(e.to_string()),
+            None => Ok(None),
+        }
+    }
+
     pub fn root_id_by_path(&self, path: &str) -> Result<Option<i64>, String> {
         let conn = self.conn()?;
         let mut stmt = conn
@@ -541,6 +563,21 @@ impl Db {
         }
     }
 
+    /// 同名候选：资源管理器传来的长路径与早先扫描写入的 8.3 短路径字符串不同时，
+    /// 由调用方用 `metadata::same_path` 判断是否同一个文件（Windows 路径可能同名多个目录）。
+    pub fn assets_by_file_name(&self, name: &str) -> Result<Vec<Asset>, String> {
+        let conn = self.conn()?;
+        let sql = format!(
+            "SELECT {} FROM asset WHERE file_name = ?1 COLLATE NOCASE",
+            ASSET_COLUMNS
+        );
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![name], row_to_asset)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
     /// 一次性取出某个库根（或全部）的资产，供整理台计算计划。
     ///
     /// 两万条也只有十几 MB，比逐条 IPC 传对象快得多。
@@ -552,7 +589,7 @@ impl Db {
                 ASSET_COLUMNS
             ),
             None => format!(
-                "SELECT {} FROM asset WHERE missing = 0 AND (flags & 8) = 0",
+                "SELECT {} FROM asset WHERE root_id > 0 AND missing = 0 AND (flags & 8) = 0",
                 ASSET_COLUMNS
             ),
         };
@@ -863,6 +900,9 @@ impl Db {
 
     fn where_clause(&self, f: &Filters, values: &mut Vec<Value>) -> String {
         let mut parts: Vec<String> = vec![
+            // root_id = 0 是「从资源管理器直接打开」的散图：只要不进入相册时间流 / 胶片条 /
+            // 整理台 / 邻居查找，但仍保留在 asset 表里供 thumb://、编辑、导出使用。
+            "root_id > 0".to_string(),
             "missing = 0".to_string(),
             "(flags & 8) = 0".to_string(),
             "(stack_id IS NULL OR (flags & 4) != 0)".to_string(),

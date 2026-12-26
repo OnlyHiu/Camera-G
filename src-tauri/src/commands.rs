@@ -2,6 +2,7 @@ use crate::catalog::model::{
     Album, Asset, AssetWindow, Filters, Neighbors, Page, Root, TimelineIndex, FAVORITE, HIDDEN,
 };
 use crate::executor::{self, SortResult};
+use crate::entry::{self, OpenQueue, OpenTarget};
 use crate::metadata::{self, PhotoEntry};
 use crate::policy::template::TemplateVar;
 use crate::policy::{self, SortPreview, SortRule};
@@ -1062,6 +1063,36 @@ pub async fn open_external(path: String) -> Result<(), String> {
         return Err("路径不存在".to_string());
     }
     blocking!(move || open_default(&p))
+}
+
+/// 命令行 / 资源管理器「打开方式」：解析路径并返回资产 id（未导入的图片只记成单张散图）。
+#[tauri::command]
+pub async fn open_file_path(state: State<'_, AppState>, path: String) -> Result<OpenTarget, String> {
+    let inner = state.shared();
+    blocking!(move || entry::resolve_open(&inner, &path))
+}
+
+/// 前端取走待处理的外部打开请求（冷启动参数 / 单实例转发）。
+#[tauri::command]
+pub fn take_open_requests(queue: State<'_, OpenQueue>) -> Vec<String> {
+    queue.take()
+}
+
+/// 打开 Windows「默认应用」设置页，让用户把 Camera G 选为图片的默认打开程序。
+#[tauri::command]
+pub fn open_default_apps_settings() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", "ms-settings:defaultapps"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("仅 Windows 需要设置默认应用".to_string())
+    }
 }
 
 #[cfg(target_os = "windows")]
